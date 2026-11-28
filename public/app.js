@@ -745,9 +745,11 @@ async function renderSettings(main) {
           <li>Your Instagram account must be a <b>Business or Creator</b> account linked to a <b>Facebook Page</b>.</li>
           <li>Go to <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> → <b>Create app</b> → type <b>Business</b> (or use case “Other”).</li>
           <li>Add the products <b>Facebook Login for Business</b> (or Facebook Login) and <b>Instagram Graph API</b>.</li>
-          <li>Under Facebook Login › Settings, add the valid OAuth redirect URI:<br><code>${esc(s.redirect_uri)}</code></li>
+          <li>Under Facebook Login › Settings, add this as a <b>Valid OAuth Redirect URI</b> (Facebook requires https):<br><code>${esc(s.redirect_uri)}</code></li>
+          ${s.secure_url ? `<li>Open the secure address once: <a href="${esc(s.secure_url)}" target="_blank" rel="noopener">${esc(s.secure_url)}</a>. Your browser will warn that the connection isn't private, because the app made its own certificate for this computer. Click <b>Advanced → Continue to localhost</b>. That makes the Facebook login return smoothly. (To stop the warning for good, run <code>install-cert.ps1</code> from the app folder.)</li>`
+            : '<li class="down">HTTPS isn\'t running (see the activity log below), so Facebook login can\'t return to the app. Use the paste-a-token option on the Channels page instead.</li>'}
           <li>Copy the <b>App ID</b> and <b>App Secret</b> (App settings › Basic) into the form here and save.</li>
-          <li>Open <a href="#/accounts">Accounts</a> → <b>Log in with Facebook</b>, and grant access to your Pages and Instagram accounts.</li>
+          <li>Open <a href="#/accounts">Channels</a> → <b>Log in with Facebook</b>, and grant access to your Pages and Instagram accounts.</li>
         </ol>
         <p class="muted small">The app can stay in <b>Development</b> mode as long as only you (an app admin) use it, so no App Review is required. Page tokens obtained this way don't expire unless you change your password or remove the app.</p>
         <p class="muted small">Login not working? Use Graph API Explorer: select your app, add the permissions <code>pages_show_list, pages_read_engagement, pages_manage_posts, read_insights, instagram_basic, instagram_content_publish, instagram_manage_insights, business_management</code>, generate a token and paste it on the Accounts page.</p>

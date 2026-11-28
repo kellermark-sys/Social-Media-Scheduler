@@ -20,7 +20,9 @@ Then open <http://localhost:3123>.
 The full steps are on the **Settings** page. In short:
 
 1. Your Instagram account must be Business or Creator and linked to a Facebook Page.
-2. Create a Meta app at <https://developers.facebook.com/apps> (type *Business*). Add Facebook Login and the Instagram Graph API, then set the OAuth redirect URI to `http://localhost:3123/auth/meta/callback`.
+2. Create a Meta app at <https://developers.facebook.com/apps> (type *Business*). Add Facebook Login and the Instagram Graph API, then set the OAuth redirect URI to `https://localhost:3443/auth/meta/callback`.
+   - Facebook only accepts `https` redirect URLs. So the app also serves HTTPS on port 3443, using a certificate it creates for this computer the first time it starts.
+   - Open <https://localhost:3443> once and accept the browser's "not private" warning (Advanced → Continue). To get rid of the warning for good, run `powershell -ExecutionPolicy Bypass -File .\install-cert.ps1`.
 3. Paste the App ID and App Secret into **Settings**, then go to **Accounts** and click **Log in with Facebook**.
 
 The app can stay in Development mode because only you use it, so no App Review is needed. To try the app without connecting anything, use **Accounts → Add a test account**.

@@ -11,7 +11,11 @@ import { parseCsv, guessMapping, importRows } from './importer.js';
 import { buildReport, reportCsv } from './reports.js';
 import * as biz from './businesses.js';
 
-export function createApp({ port = 3123 } = {}) {
+export function createApp({ port = 3123, httpsPort = null } = {}) {
+  // Facebook only accepts https redirect URLs, so the login callback goes to the HTTPS listener,
+  // which then sends the browser back to the normal address.
+  const redirectUri = httpsPort ? `https://localhost:${httpsPort}/auth/meta/callback` : `http://localhost:${port}/auth/meta/callback`;
+  const appUrl = httpsPort ? `http://localhost:${port}` : '';
   const app = express();
   app.use(express.json({ limit: '5mb' }));
   app.use(express.static(path.resolve('public')));
@@ -64,7 +68,7 @@ export function createApp({ port = 3123 } = {}) {
   // ---------- Settings ----------
   app.get('/api/settings', (_req, res) => {
     const s = allSettings();
-    res.json({ ...s, meta_app_secret: s.meta_app_secret ? '••••••••' : '', redirect_uri: `http://localhost:${port}/auth/meta/callback` });
+    res.json({ ...s, meta_app_secret: s.meta_app_secret ? '••••••••' : '', redirect_uri: redirectUri, secure_url: httpsPort ? `https://localhost:${httpsPort}` : null });
   });
   app.put('/api/settings', wrap((req, res) => {
     const allowed = ['graph_version', 'meta_app_id', 'meta_app_secret', 'late_window_hours', 'metrics_days', 'metrics_interval_hours'];
@@ -150,7 +154,7 @@ export function createApp({ port = 3123 } = {}) {
     setSetting('oauth_state', state);
     const u = new URL(`https://www.facebook.com/${getSetting('graph_version')}/dialog/oauth`);
     u.searchParams.set('client_id', id);
-    u.searchParams.set('redirect_uri', `http://localhost:${port}/auth/meta/callback`);
+    u.searchParams.set('redirect_uri', redirectUri);
     u.searchParams.set('scope', meta.META_SCOPES.join(','));
     u.searchParams.set('state', state);
     res.redirect(u.toString());
@@ -160,14 +164,14 @@ export function createApp({ port = 3123 } = {}) {
       if (req.query.error) throw new Error(req.query.error_description || req.query.error);
       if (!req.query.state || req.query.state !== getSetting('oauth_state')) throw new Error('Login state mismatch; please try again.');
       setSetting('oauth_state', '');
-      const short = await meta.codeToToken(req.query.code, `http://localhost:${port}/auth/meta/callback`);
+      const short = await meta.codeToToken(req.query.code, redirectUri);
       const found = await meta.discoverAccounts(await meta.exchangeLongLived(short));
       biz.groupDiscovered(found.map(upsertAccount));
       log('info', `Connected ${found.length} Meta account(s) via login`);
-      res.redirect(`/#/accounts?connected=${found.length}`);
+      res.redirect(`${appUrl}/#/accounts?connected=${found.length}`);
     } catch (e) {
       log('error', `Meta login: ${e.message}`);
-      res.redirect(`/#/accounts?error=${encodeURIComponent(e.message)}`);
+      res.redirect(`${appUrl}/#/accounts?error=${encodeURIComponent(e.message)}`);
     }
   });
 
