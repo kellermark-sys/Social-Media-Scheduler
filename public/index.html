@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Social Media Scheduler</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232f6fed'/><path d='M9 11h14M9 16h14M9 21h9' stroke='white' stroke-width='2.5' stroke-linecap='round'/></svg>" />
+  <script>
+    // Apply the saved theme before first paint so dark mode doesn't flash white.
+    (function () {
+      var pref = localStorage.getItem('theme') || 'system';
+      var dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    })();
+  </script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -26,6 +34,11 @@
         <a href="#/settings" data-view="settings">Settings</a>
       </nav>
       <div class="side-accounts" id="sideAccounts"></div>
+      <div class="theme-switch" id="themeSwitch" role="group" aria-label="Theme">
+        <button data-theme="light" title="Light mode">☀ Light</button>
+        <button data-theme="dark" title="Dark mode">☾ Dark</button>
+        <button data-theme="system" title="Follow your Windows setting">⚙ System</button>
+      </div>
     </aside>
     <main id="main"></main>
   </div>

@@ -35,7 +35,7 @@ export async function renderReports(main) {
 
   const heatMax = Math.max(1, ...r.heatmap.flat().map((c) => c.avg_engagements || 0));
   const heat = `<div class="heat"><div></div>${Array.from({ length: 24 }, (_, h) => `<div class="hl" style="justify-content:center">${h % 3 === 0 ? (h % 12 || 12) + (h < 12 ? 'a' : 'p') : ''}</div>`).join('')}
-    ${r.heatmap.map((row, d) => `<div class="hl">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]}</div>${row.map((c, h) => `<div title="${c.posts} posts, avg ${fmt(c.avg_engagements)} engagements at ${h}:00" style="background:${c.posts ? `rgba(47,111,237,${0.12 + 0.88 * (c.avg_engagements || 0) / heatMax})` : '#f1f2f5'};color:${(c.avg_engagements || 0) / heatMax > .5 ? '#fff' : '#456'}">${c.posts ? fmt(Math.round(c.avg_engagements)) : ''}</div>`).join('')}`).join('')}</div>`;
+    ${r.heatmap.map((row, d) => `<div class="hl">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]}</div>${row.map((c, h) => `<div title="${c.posts} posts, avg ${fmt(c.avg_engagements)} engagements at ${h}:00" style="background:${c.posts ? `rgba(47,111,237,${0.12 + 0.88 * (c.avg_engagements || 0) / heatMax})` : 'var(--heat-empty)'};color:${(c.avg_engagements || 0) / heatMax > .5 ? '#fff' : 'var(--heat-text)'}">${c.posts ? fmt(Math.round(c.avg_engagements)) : ''}</div>`).join('')}`).join('')}</div>`;
 
   const groupTable = (rows, title) => `<table><tr><th>${title}</th><th class="num">Posts</th><th class="num">Reach</th><th class="num">Engagements</th><th class="num">Avg eng./post</th><th class="num">Eng. rate</th></tr>
     ${rows.map((g) => `<tr><td>${esc(g.key)}</td><td class="num">${fmt(g.posts)}</td><td class="num">${fmt(g.reach)}</td><td class="num">${fmt(g.engagements)}</td><td class="num">${fmt(g.avg_engagements)}</td><td class="num">${pct(g.engagement_rate)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No data</td></tr>'}</table>`;
@@ -90,7 +90,8 @@ export async function renderReports(main) {
 
   if (!window.Chart) return;
   Chart.defaults.font.family = css('font-family') || 'system-ui';
-  Chart.defaults.color = '#677085';
+  Chart.defaults.color = css('--muted');
+  Chart.defaults.borderColor = css('--line');
   const labels = r.daily.map((d) => new Date(d.date + 'T00:00').toLocaleDateString([], { month: 'short', day: 'numeric' }));
   charts.push(new Chart(main.querySelector('#cDaily'), {
     data: {
@@ -98,7 +99,7 @@ export async function renderReports(main) {
       datasets: [
         { type: 'line', label: 'Reach', data: r.daily.map((d) => d.reach), borderColor: PALETTE[0], backgroundColor: 'rgba(47,111,237,.1)', fill: true, tension: .3, yAxisID: 'y', pointRadius: 0 },
         { type: 'line', label: 'Engagements', data: r.daily.map((d) => d.engagements), borderColor: PALETTE[1], tension: .3, yAxisID: 'y1', pointRadius: 0 },
-        { type: 'bar', label: 'Posts', data: r.daily.map((d) => d.posts), backgroundColor: 'rgba(100,116,139,.25)', yAxisID: 'y2' },
+        { type: 'bar', label: 'Posts', data: r.daily.map((d) => d.posts), backgroundColor: document.documentElement.dataset.theme === 'dark' ? 'rgba(154,163,181,.3)' : 'rgba(100,116,139,.25)', yAxisID: 'y2' },
       ],
     },
     options: {

@@ -199,7 +199,7 @@ async function renderCalendar(main) {
   }
   main.innerHTML = `<div class="page-head"><h1>${base.toLocaleDateString([], { month: 'long', year: 'numeric' })}</h1>
     <div class="row"><button class="btn" id="calPrev">‹</button><button class="btn" id="calToday">Today</button><button class="btn" id="calNext">›</button></div></div>
-    <div class="row small muted" style="margin-bottom:10px"><span class="pill queue">scheduled</span><span class="pill" style="background:#e7f6ee;color:#146c3c">published</span><span class="pill" style="background:var(--warn-soft);color:var(--warn)">failed</span><span class="pill">draft</span> · Click a day to schedule a post on it.</div>
+    <div class="row small muted" style="margin-bottom:10px"><span class="pill queue">scheduled</span><span class="pill" style="background:var(--ok-soft);color:var(--ok-text)">published</span><span class="pill" style="background:var(--warn-soft);color:var(--warn)">failed</span><span class="pill">draft</span> · Click a day to schedule a post on it.</div>
     <div class="cal">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<div class="dow">${d}</div>`).join('')}${cells}</div>`;
   $('#calPrev').onclick = () => { state.calMonth = new Date(base.getFullYear(), base.getMonth() - 1, 1); renderCalendar(main); };
   $('#calNext').onclick = () => { state.calMonth = new Date(base.getFullYear(), base.getMonth() + 1, 1); renderCalendar(main); };
@@ -496,7 +496,7 @@ function drawImport(pv) {
     $('#chMap').querySelectorAll('select').forEach((s) => { if (s.value) accountMap[s.dataset.ch] = Number(s.value); });
     e.target.disabled = true;
     const r = await api('/api/import/commit', { method: 'POST', body: { token: pv.token, mapping, accountMap, defaultChannel: $('#defCh').value || null, defaultPlatform: $('#defPl').value || null, futureAs: $('#futDraft').checked ? 'draft' : 'scheduled' } });
-    $('#impRes').innerHTML = `<div class="card" style="background:#e7f6ee">Imported <b>${r.published}</b> published posts, <b>${r.scheduled}</b> scheduled, <b>${r.drafts}</b> drafts. Skipped ${r.skipped} (empty or already imported). <a href="#/reports">See reports →</a></div>`;
+    $('#impRes').innerHTML = `<div class="card" style="background:var(--ok-soft)">Imported <b>${r.published}</b> published posts, <b>${r.scheduled}</b> scheduled, <b>${r.drafts}</b> drafts. Skipped ${r.skipped} (empty or already imported). <a href="#/reports">See reports →</a></div>`;
     loadCounts();
   });
 }
@@ -544,6 +544,30 @@ async function renderSettings(main) {
     toast('Settings saved');
   });
 }
+
+// ---------- theme ----------
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+export const themePref = () => localStorage.getItem('theme') || 'system';
+
+function applyTheme() {
+  const pref = themePref();
+  const resolved = pref === 'dark' || (pref === 'system' && darkQuery.matches) ? 'dark' : 'light';
+  const changed = document.documentElement.dataset.theme !== resolved;
+  document.documentElement.dataset.theme = resolved;
+  document.querySelectorAll('#themeSwitch button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.theme === pref);
+    b.setAttribute('aria-pressed', String(b.dataset.theme === pref));
+  });
+  // Charts read colors when drawn, so redraw the reports page on a real change.
+  if (changed && location.hash.startsWith('#/reports')) route();
+}
+
+document.querySelectorAll('#themeSwitch button').forEach((b) => b.onclick = () => {
+  localStorage.setItem('theme', b.dataset.theme);
+  applyTheme();
+});
+darkQuery.addEventListener('change', () => { if (themePref() === 'system') applyTheme(); });
+applyTheme();
 
 // ---------- router ----------
 async function route() {
