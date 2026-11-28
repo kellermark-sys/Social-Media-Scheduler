@@ -1,0 +1,9 @@
+node_modules/
+# Local database (contains your access tokens) and uploaded media
+data/
+*.log
+.env
+# Local tool config (machine-specific paths)
+.claude/
+# Separate clone of the GitHub repo (redundant now that this folder is the repo)
+Social Media Scheduler/

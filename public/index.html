@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Social Media Scheduler</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232f6fed'/><path d='M9 11h14M9 16h14M9 21h9' stroke='white' stroke-width='2.5' stroke-linecap='round'/></svg>" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo"></span> Scheduler</div>
+      <button class="btn primary block" id="newPostBtn">+ Create post</button>
+      <nav id="nav">
+        <a href="#/queue" data-view="queue">Queue <span class="badge" id="b-scheduled"></span></a>
+        <a href="#/calendar" data-view="calendar">Calendar</a>
+        <a href="#/drafts" data-view="drafts">Drafts <span class="badge" id="b-draft"></span></a>
+        <a href="#/sent" data-view="sent">Sent</a>
+        <a href="#/failed" data-view="failed">Failed <span class="badge warn" id="b-failed"></span></a>
+        <div class="nav-sep"></div>
+        <a href="#/reports" data-view="reports">Reports</a>
+        <div class="nav-sep"></div>
+        <a href="#/accounts" data-view="accounts">Accounts</a>
+        <a href="#/import" data-view="import">Import from Buffer</a>
+        <a href="#/settings" data-view="settings">Settings</a>
+      </nav>
+      <div class="side-accounts" id="sideAccounts"></div>
+    </aside>
+    <main id="main"></main>
+  </div>
+
+  <dialog id="composer"></dialog>
+  <div id="toast"></div>
+
+  <script src="/vendor/chart.js/chart.umd.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

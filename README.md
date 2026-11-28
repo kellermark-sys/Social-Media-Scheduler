@@ -1,0 +1,51 @@
+# Social Media Scheduler
+
+A Buffer-style scheduler that runs on your own computer. It publishes to **Facebook Pages** and **Instagram** (Business/Creator) accounts and includes reporting. There is no limit on posts or channels, and everything is stored locally in `data/`.
+
+## Run it
+
+Double-click **`start.bat`**, or run:
+
+```powershell
+npm install
+npm start
+```
+
+Then open <http://localhost:3123>.
+
+> Posts only go out while the app is running. To have it start automatically when you log in to Windows, run `powershell -ExecutionPolicy Bypass -File .\install-startup.ps1` (add `-Remove` to undo). If the computer was off at a post's scheduled time, the post still goes out when the app starts, as long as it is less than 12 hours late (configurable). After that it's moved to **Failed** so you can reschedule it.
+
+## Connect your accounts (one-time)
+
+The full steps are on the **Settings** page. In short:
+
+1. Your Instagram account must be Business or Creator and linked to a Facebook Page.
+2. Create a Meta app at <https://developers.facebook.com/apps> (type *Business*). Add Facebook Login and the Instagram Graph API, then set the OAuth redirect URI to `http://localhost:3123/auth/meta/callback`.
+3. Paste the App ID and App Secret into **Settings**, then go to **Accounts** and click **Log in with Facebook**.
+
+The app can stay in Development mode because only you use it, so no App Review is needed. To try the app without connecting anything, use **Accounts → Add a test account**.
+
+## Features
+
+- **Compose** a post once and send it to several accounts. You get live per-network previews, character and hashtag limits, and up to 10 images or videos per post (Instagram carousels and Reels, Facebook photo albums and video).
+- **Queue** with Buffer-style weekly time slots for each account. You can also pick an exact time, post now, or save drafts.
+- **Calendar** month view. Click a day to schedule a post on it.
+- **Failed** view shows the exact error from Meta and has one-click retry.
+- **Reports**:
+  - KPIs with change against the previous period
+  - Reach and engagement over time
+  - Follower growth
+  - Breakdowns by channel and by post type
+  - A best-time-to-post heatmap
+  - Top posts
+  - CSV export
+- **Sync history** pulls in posts you published elsewhere, so reports are complete.
+- **Import from Buffer**: upload Buffer CSV exports. Past posts and their metrics become history, and upcoming posts become scheduled posts or drafts.
+
+## Tests
+
+```powershell
+npm test
+```
+
+The tests use throwaway databases and a mocked Meta API, so they never touch your data or your real accounts.
