@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { encrypt, decrypt, isEncrypted } from './secrets.js';
 
 const WINDOWS_SCRIPT = `
 $ErrorActionPreference = 'Stop'
@@ -33,7 +34,17 @@ export function certPaths(dataDir) {
 /** Returns options for https.createServer, creating the certificate if needed, or null if impossible. */
 export function ensureCert(dataDir, log = () => {}) {
   const p = certPaths(dataDir);
-  if (fs.existsSync(p.pfx) && fs.existsSync(p.pass)) return { pfx: fs.readFileSync(p.pfx), passphrase: fs.readFileSync(p.pass, 'utf8') };
+  if (fs.existsSync(p.pfx) && fs.existsSync(p.pass)) {
+    try {
+      const stored = fs.readFileSync(p.pass, 'utf8');
+      // Older installs saved the password in plain text; encrypt it in place.
+      if (!isEncrypted(stored)) fs.writeFileSync(p.pass, encrypt(stored));
+      return { pfx: fs.readFileSync(p.pfx), passphrase: decrypt(stored) };
+    } catch {
+      // Can't read the password (e.g. data folder from another PC): make a fresh certificate.
+      for (const f of [p.pfx, p.pass, p.cer]) fs.rmSync(f, { force: true });
+    }
+  }
   if (fs.existsSync(p.key) && fs.existsSync(p.cert)) return { key: fs.readFileSync(p.key), cert: fs.readFileSync(p.cert) };
 
   try {
@@ -44,7 +55,7 @@ export function ensureCert(dataDir, log = () => {}) {
         stdio: ['ignore', 'ignore', 'pipe'],
         timeout: 60_000,
       });
-      fs.writeFileSync(p.pass, pass);
+      fs.writeFileSync(p.pass, encrypt(pass));
       log('info', 'Created a localhost HTTPS certificate');
       return { pfx: fs.readFileSync(p.pfx), passphrase: pass };
     }

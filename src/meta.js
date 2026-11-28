@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSetting, UPLOAD_DIR } from './db.js';
+import { getSecretSetting } from './secrets.js';
 
 export const META_SCOPES = [
   'pages_show_list',
@@ -65,7 +66,7 @@ const localPath = (m) => path.join(UPLOAD_DIR, path.basename(m.file));
 
 export async function exchangeLongLived(shortToken) {
   const id = getSetting('meta_app_id');
-  const secret = getSetting('meta_app_secret');
+  const secret = getSecretSetting('meta_app_secret');
   if (!id || !secret) return shortToken; // can't exchange without app credentials; use as-is
   const r = await gget('oauth/access_token', {
     grant_type: 'fb_exchange_token', client_id: id, client_secret: secret, fb_exchange_token: shortToken,
@@ -75,7 +76,7 @@ export async function exchangeLongLived(shortToken) {
 
 export async function codeToToken(code, redirectUri) {
   const r = await gget('oauth/access_token', {
-    client_id: getSetting('meta_app_id'), client_secret: getSetting('meta_app_secret'),
+    client_id: getSetting('meta_app_id'), client_secret: getSecretSetting('meta_app_secret'),
     redirect_uri: redirectUri, code,
   });
   return r.access_token;

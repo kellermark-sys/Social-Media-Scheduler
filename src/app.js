@@ -10,13 +10,16 @@ import { slotsFor, setSlots, seedDefaultSlots, nextSlot } from './queue.js';
 import { parseCsv, guessMapping, importRows } from './importer.js';
 import { buildReport, reportCsv } from './reports.js';
 import * as biz from './businesses.js';
+import { encrypt, setSecretSetting, migrateSecrets } from './secrets.js';
 
 export function createApp({ port = 3123, httpsPort = null } = {}) {
   // Facebook only accepts https redirect URLs, so the login callback goes to the HTTPS listener,
   // which then sends the browser back to the normal address.
   const redirectUri = httpsPort ? `https://localhost:${httpsPort}/auth/meta/callback` : `http://localhost:${port}/auth/meta/callback`;
   const appUrl = httpsPort ? `http://localhost:${port}` : '';
+  migrateSecrets();
   const app = express();
+  app.use(localOnlyGuard);
   app.use(express.json({ limit: '5mb' }));
   app.use(express.static(path.resolve('public')));
   app.use('/uploads', express.static(UPLOAD_DIR));
@@ -52,7 +55,7 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
       VALUES(?,?,?,?,?,?,?)
       ON CONFLICT(platform, external_id) DO UPDATE SET name=excluded.name, username=excluded.username,
         avatar_url=excluded.avatar_url, access_token=excluded.access_token, page_id=excluded.page_id`)
-      .run(a.platform, a.external_id, a.name, a.username, a.avatar_url, a.access_token, a.page_id);
+      .run(a.platform, a.external_id, a.name, a.username, a.avatar_url, encrypt(a.access_token), a.page_id);
     const row = db.prepare('SELECT * FROM accounts WHERE platform = ? AND external_id = ?').get(a.platform, a.external_id);
     seedDefaultSlots(row.id);
     return row;
@@ -68,13 +71,19 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
   // ---------- Settings ----------
   app.get('/api/settings', (_req, res) => {
     const s = allSettings();
-    res.json({ ...s, meta_app_secret: s.meta_app_secret ? '••••••••' : '', redirect_uri: redirectUri, secure_url: httpsPort ? `https://localhost:${httpsPort}` : null });
+    // Send only what the Settings page shows. Never the secret, and never the in-progress login code.
+    const visible = ['graph_version', 'meta_app_id', 'late_window_hours', 'metrics_days', 'metrics_interval_hours', 'metrics_last_run'];
+    res.json({ ...Object.fromEntries(visible.map((k) => [k, s[k]])), meta_app_secret: s.meta_app_secret ? '••••••••' : '',
+      redirect_uri: redirectUri, secure_url: httpsPort ? `https://localhost:${httpsPort}` : null });
   });
   app.put('/api/settings', wrap((req, res) => {
     const allowed = ['graph_version', 'meta_app_id', 'meta_app_secret', 'late_window_hours', 'metrics_days', 'metrics_interval_hours'];
     for (const k of allowed) {
       if (!(k in req.body)) continue;
-      if (k === 'meta_app_secret' && /^•+$/.test(req.body[k])) continue;
+      if (k === 'meta_app_secret') {
+        if (!/^•+$/.test(req.body[k])) setSecretSetting(k, String(req.body[k]).trim());
+        continue;
+      }
       setSetting(k, String(req.body[k]).trim());
     }
     res.json({ ok: true });
@@ -371,3 +380,40 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
 }
 
 const pendingImports = new Map();
+
+// ---------- Protection from other websites ----------
+// The app runs on your computer, but any web page you visit could try to talk to it.
+//  1. Host check: only answer requests addressed to localhost. This defeats "DNS rebinding",
+//     where an attacker's domain is made to point at 127.0.0.1 so their page can read the app.
+//  2. Origin check: anything that changes data (POST/PUT/PATCH/DELETE) must come from the app's
+//     own pages. Browsers always label cross-site requests, so another site can't, e.g.,
+//     make a queued post publish early.
+//  3. No framing: other sites can't load the app invisibly and trick you into clicking.
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function hostOf(value, withScheme) {
+  try { return withScheme ? new URL(value) : new URL(`http://${value}`); } catch { return null; }
+}
+
+export function localOnlyGuard(req, res, next) {
+  const host = hostOf(req.headers.host || '');
+  if (!host || !LOCAL_HOSTNAMES.has(host.hostname)) {
+    return res.status(403).type('text/plain').send('Blocked: this app only answers on localhost.');
+  }
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+
+  if (!SAFE_METHODS.has(req.method)) {
+    const origin = req.headers.origin;
+    const fetchSite = req.headers['sec-fetch-site'];
+    const fromOtherOrigin = origin != null && hostOf(origin, true)?.host !== host.host;
+    const fromOtherSite = fetchSite != null && fetchSite !== 'same-origin' && fetchSite !== 'none';
+    if (fromOtherOrigin || fromOtherSite) {
+      return res.status(403).json({ error: 'Blocked: this request came from another website.' });
+    }
+  }
+  next();
+}

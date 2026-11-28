@@ -47,6 +47,12 @@ The app can stay in Development mode because only you use it, so no App Review i
 - **Light, Dark and System themes**: switch them at the bottom of the sidebar. System follows your Windows setting, and your choice is remembered.
 - **Import from Buffer**: upload Buffer CSV exports. Past posts and their metrics become history, and upcoming posts become scheduled posts or drafts.
 
+## Security
+
+- **Secrets are encrypted.** The Meta App Secret, Page access tokens and the HTTPS certificate password are encrypted (AES-256-GCM) in `data/`. The encryption key is locked to your Windows user account with Windows' built-in encryption (DPAPI). A copy of the `data/` folder is unreadable on another computer or under another Windows user. If you move the app to a new PC, reconnect your channels and re-enter the App Secret.
+- **Other websites are blocked.** The app only answers requests addressed to `localhost`. It refuses changes (posting, deleting, saving) that come from any page other than its own, and other sites can't embed it in a hidden frame.
+- **Nothing is reachable from your network.** The app listens only on this computer (`127.0.0.1`), and `data/` is never committed to git.
+
 ## Tests
 
 ```powershell

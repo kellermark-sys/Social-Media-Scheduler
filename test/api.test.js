@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { db } from '../src/db.js';
 import * as engine from '../src/engine.js';
+import { getSecretSetting } from '../src/secrets.js';
 
 let server, base;
 before(async () => {
@@ -203,7 +204,7 @@ test('settings never return the app secret', async () => {
   assert.equal(s.meta_app_id, '123');
   assert.notEqual(s.meta_app_secret, 'supersecret');
   await call('PUT', '/api/settings', { meta_app_secret: s.meta_app_secret });
-  assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'meta_app_secret'").get().value, 'supersecret', 'masked value does not overwrite');
+  assert.equal(getSecretSetting('meta_app_secret'), 'supersecret', 'masked value does not overwrite');
   db.prepare("DELETE FROM settings WHERE key IN ('meta_app_id','meta_app_secret')").run();
 });
 

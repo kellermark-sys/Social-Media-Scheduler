@@ -1,8 +1,10 @@
 // Background work: publish due posts, refresh metrics, snapshot followers, sync history.
 import { db, getSetting, log, nowIso } from './db.js';
 import * as meta from './meta.js';
+import { withToken } from './secrets.js';
 
-const getAccount = (id) => db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
+// Accounts are loaded with their access token decrypted, only here where Meta is called.
+const getAccount = (id) => withToken(db.prepare('SELECT * FROM accounts WHERE id = ?').get(id));
 
 export function postTypeOf(post) {
   const media = JSON.parse(post.media || '[]');
@@ -115,8 +117,8 @@ export async function refreshMetrics({ days } = {}) {
     WHERE p.status = 'published' AND p.external_id IS NOT NULL AND p.published_at >= ? AND a.active = 1`).all(since);
   let ok = 0, failed = 0;
   for (const p of posts) {
-    const account = getAccount(p.account_id);
     try {
+      const account = getAccount(p.account_id);
       let m;
       if (account.platform === 'facebook') m = await meta.facebookPostMetrics(account, p.external_id);
       else if (account.platform === 'instagram') m = await meta.instagramPostMetrics(account, p.external_id);
@@ -142,7 +144,7 @@ export async function snapshotFollowers() {
       if (a.platform === 'test') {
         const prev = db.prepare('SELECT followers FROM follower_snapshots WHERE account_id = ? ORDER BY date DESC LIMIT 1').get(a.id);
         n = (prev?.followers ?? 1000) + Math.floor(Math.random() * 12);
-      } else n = await meta.followerCount(a);
+      } else n = await meta.followerCount(withToken(a));
       if (n != null) {
         db.prepare('INSERT INTO follower_snapshots(account_id, date, followers) VALUES(?,?,?) ON CONFLICT(account_id, date) DO UPDATE SET followers = excluded.followers')
           .run(a.id, today, n);
@@ -159,7 +161,7 @@ export async function syncHistory({ days } = {}) {
   let added = 0;
   for (const a of db.prepare("SELECT * FROM accounts WHERE active = 1 AND platform IN ('facebook','instagram')").all()) {
     try {
-      for await (const p of meta.recentPosts(a, since)) {
+      for await (const p of meta.recentPosts(withToken(a), since)) {
         const exists = db.prepare('SELECT id FROM posts WHERE platform = ? AND external_id = ?').get(a.platform, p.id);
         if (exists) continue;
         const type = a.platform === 'instagram'
