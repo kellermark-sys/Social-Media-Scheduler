@@ -114,9 +114,9 @@ export function importRows(rows, options) {
   const get = (r, f) => (m[f] ? r[m[f]] : undefined);
   const accounts = db.prepare('SELECT * FROM accounts').all();
   const accountMap = options.accountMap || {};
-  const insertPost = db.prepare(`INSERT INTO posts(account_id, platform, channel_label, text, link, media, post_type, status, in_queue,
+  const insertPost = db.prepare(`INSERT INTO posts(account_id, business_id, platform, channel_label, text, link, media, post_type, status, in_queue,
     scheduled_at, published_at, permalink, source, external_id, created_at, updated_at)
-    VALUES(?,?,?,?,?,?,?,?,0,?,?,?,'buffer',?,?,?)`);
+    VALUES(?,?,?,?,?,?,?,?,?,0,?,?,?,'buffer',?,?,?)`);
   const insertMetrics = db.prepare(`INSERT INTO metrics(post_id, reach, impressions, likes, comments, shares, saves, clicks, engagements, raw)
     VALUES(?,?,?,?,?,?,?,?,?,?)`);
   const dupe = db.prepare("SELECT id FROM posts WHERE source = 'buffer' AND channel_label = ? AND text = ? AND COALESCE(published_at, scheduled_at) = ?");
@@ -154,7 +154,9 @@ export function importRows(rows, options) {
       const iso = when ? when.toISOString() : null;
       if (dupe.get(label, text, iso)) { result.skipped++; return; }
 
-      const info = insertPost.run(accountId, account?.platform || platform, label, text,
+      // History for channels that aren't connected can still belong to a business chosen at import time.
+      const businessId = account?.business_id ?? (options.businessId ? Number(options.businessId) : null);
+      const info = insertPost.run(accountId, businessId, account?.platform || platform, label, text,
         status === 'published' ? null : link, JSON.stringify(media), postType, status,
         status === 'published' ? iso : iso, status === 'published' ? iso : null,
         status === 'published' ? link : null, null, nowIso(), nowIso());

@@ -27,6 +27,8 @@ The app can stay in Development mode because only you use it, so no App Review i
 
 ## Features
 
+- **Businesses** group your channels. Each business has up to one Facebook Page and one Instagram account. When you connect Meta, each Page and its linked Instagram account become a business automatically. The sidebar, queue, calendar and reports can show one business or all of them.
+- **Design kit** for each business: hashtag groups you insert with one click, a caption footer, brand voice notes, and a library of images and videos you can attach from the composer.
 - **Compose** a post once and send it to several accounts. You get live per-network previews, character and hashtag limits, and up to 10 images or videos per post (Instagram carousels and Reels, Facebook photo albums and video).
 - **Queue** with Buffer-style weekly time slots for each account. You can also pick an exact time, post now, or save drafts.
 - **Calendar** month view. Click a day to schedule a post on it.

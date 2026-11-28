@@ -18,9 +18,11 @@ function fetchPosts(q, from, to) {
   }
   if (q.platform) { where.push('p.platform = ?'); args.push(q.platform); }
   if (q.channel) { where.push('p.channel_label = ?'); args.push(q.channel); }
-  return db.prepare(`SELECT p.id, p.account_id, p.platform, p.channel_label, p.text, p.post_type, p.published_at, p.permalink, p.media, p.source,
+  if (q.business) { where.push('p.business_id = ?'); args.push(q.business); }
+  return db.prepare(`SELECT p.id, p.account_id, p.business_id, b.name AS business_name, p.platform, p.channel_label, p.text, p.post_type, p.published_at, p.permalink, p.media, p.source,
       m.reach, m.impressions, m.likes, m.comments, m.shares, m.saves, m.clicks, m.engagements
-    FROM posts p LEFT JOIN metrics m ON m.post_id = p.id WHERE ${where.join(' AND ')} ORDER BY p.published_at`).all(...args);
+    FROM posts p LEFT JOIN metrics m ON m.post_id = p.id LEFT JOIN businesses b ON b.id = p.business_id
+    WHERE ${where.join(' AND ')} ORDER BY p.published_at`).all(...args);
 }
 
 export function summarize(posts) {
@@ -75,7 +77,10 @@ export function buildReport(q = {}) {
   const heatmap = heat.map((row) => row.map((c) => ({ posts: c.n, avg_engagements: c.n ? c.eng / c.n : null })));
 
   // Follower growth
-  const accIds = q.account ? String(q.account).split(',').filter(Boolean) : null;
+  let accIds = q.account ? String(q.account).split(',').filter(Boolean) : null;
+  if (q.business && !accIds) {
+    accIds = db.prepare('SELECT id FROM accounts WHERE business_id = ?').all(q.business).map((r) => String(r.id));
+  }
   const snaps = db.prepare(`SELECT s.account_id, s.date, s.followers, a.platform, a.name, a.username FROM follower_snapshots s
     JOIN accounts a ON a.id = s.account_id WHERE s.date >= ? AND s.date <= ? ORDER BY s.date`)
     .all(localDate(from), localDate(to))
@@ -94,6 +99,7 @@ export function buildReport(q = {}) {
     totals: summarize(posts),
     previous: summarize(prev),
     daily,
+    by_business: groupBy(posts, (p) => p.business_name || 'No business'),
     by_channel: groupBy(posts, (p) => p.channel_label || 'Unknown'),
     by_type: groupBy(posts, (p) => p.post_type || 'other'),
     heatmap,
@@ -112,10 +118,10 @@ const csvCell = (v) => {
 export function reportCsv(q = {}) {
   const { from, to } = range(q);
   const posts = fetchPosts(q, from, to);
-  const head = ['published_at', 'channel', 'platform', 'type', 'text', 'permalink', ...FIELDS, 'engagement_rate', 'source'];
+  const head = ['published_at', 'business', 'channel', 'platform', 'type', 'text', 'permalink', ...FIELDS, 'engagement_rate', 'source'];
   const lines = [head.join(',')];
   for (const p of posts) {
-    lines.push([p.published_at, p.channel_label, p.platform, p.post_type, p.text, p.permalink,
+    lines.push([p.published_at, p.business_name, p.channel_label, p.platform, p.post_type, p.text, p.permalink,
       ...FIELDS.map((f) => p[f]), p.reach ? ((p.engagements || 0) / p.reach).toFixed(4) : '', p.source].map(csvCell).join(','));
   }
   return lines.join('\r\n');

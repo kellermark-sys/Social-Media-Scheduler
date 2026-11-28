@@ -9,6 +9,7 @@ import * as engine from './engine.js';
 import { slotsFor, setSlots, seedDefaultSlots, nextSlot } from './queue.js';
 import { parseCsv, guessMapping, importRows } from './importer.js';
 import { buildReport, reportCsv } from './reports.js';
+import * as biz from './businesses.js';
 
 export function createApp({ port = 3123 } = {}) {
   const app = express();
@@ -27,14 +28,15 @@ export function createApp({ port = 3123 } = {}) {
   });
   const csvUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
-  const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
+  // Run inside .then() so errors thrown synchronously are caught too and returned as JSON.
+  const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => {
     res.status(e.status || 400).json({ error: e.message });
   });
   const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 
   const publicAccount = (a) => ({
     id: a.id, platform: a.platform, external_id: a.external_id, name: a.name, username: a.username,
-    avatar_url: a.avatar_url, active: !!a.active, label: engine.labelFor(a),
+    avatar_url: a.avatar_url, active: !!a.active, label: engine.labelFor(a), business_id: a.business_id ?? null,
   });
   const getAccount = (id) => db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
   const getPost = (id) => db.prepare(`SELECT p.*, m.reach, m.impressions, m.likes, m.comments, m.shares, m.saves, m.clicks, m.engagements
@@ -84,21 +86,47 @@ export function createApp({ port = 3123 } = {}) {
     const found = await meta.discoverAccounts(long);
     if (!found.length) throw bad('No Facebook Pages were found for this token. Make sure you granted access to your Page(s).');
     const rows = found.map(upsertAccount);
-    log('info', `Connected ${rows.length} Meta account(s)`);
-    res.json(rows.map(publicAccount));
+    const grouped = biz.groupDiscovered(rows);
+    log('info', `Connected ${rows.length} Meta account(s), created ${grouped.created} business(es)`);
+    res.json(rows.map((r) => publicAccount(getAccount(r.id))));
   }));
 
   app.post('/api/accounts/test', wrap((req, res) => {
     const name = (req.body.name || 'Test account').trim();
     const row = upsertAccount({ platform: 'test', external_id: crypto.randomUUID(), name, username: null, avatar_url: null, access_token: null, page_id: null });
-    res.json(publicAccount(row));
+    if (req.body.business_id) biz.assignAccount(row.id, Number(req.body.business_id));
+    res.json(publicAccount(getAccount(row.id)));
   }));
 
   app.patch('/api/accounts/:id', wrap((req, res) => {
     const a = getAccount(req.params.id);
     if (!a) throw bad('Account not found', 404);
     if ('active' in req.body) db.prepare('UPDATE accounts SET active = ? WHERE id = ?').run(req.body.active ? 1 : 0, a.id);
+    if ('business_id' in req.body) biz.assignAccount(a.id, req.body.business_id ? Number(req.body.business_id) : null);
     res.json(publicAccount(getAccount(a.id)));
+  }));
+
+  // ---------- Businesses & design kits ----------
+  app.get('/api/businesses', (_req, res) => res.json(biz.listBusinesses()));
+  app.post('/api/businesses', wrap((req, res) => res.json(biz.shapeBusiness(biz.createBusiness(req.body.name)))));
+  app.get('/api/businesses/:id', wrap((req, res) => {
+    const b = biz.getBusiness(req.params.id);
+    if (!b) throw bad('Business not found', 404);
+    res.json(biz.shapeBusiness(b));
+  }));
+  app.put('/api/businesses/:id', wrap((req, res) => res.json(biz.shapeBusiness(biz.updateBusiness(Number(req.params.id), req.body)))));
+  app.delete('/api/businesses/:id', wrap((req, res) => {
+    if (!biz.getBusiness(req.params.id)) throw bad('Business not found', 404);
+    biz.deleteBusiness(Number(req.params.id));
+    res.json({ ok: true });
+  }));
+  app.post('/api/businesses/:id/assets', upload.array('files', 25), wrap((req, res) => {
+    if (!req.files?.length) throw bad('Choose images or videos to add.');
+    res.json(biz.addAssets(Number(req.params.id), req.files));
+  }));
+  app.delete('/api/businesses/:id/assets/:assetId', wrap((req, res) => {
+    biz.deleteAsset(Number(req.params.id), Number(req.params.assetId));
+    res.json({ ok: true });
   }));
 
   app.delete('/api/accounts/:id', wrap((req, res) => {
@@ -134,7 +162,7 @@ export function createApp({ port = 3123 } = {}) {
       setSetting('oauth_state', '');
       const short = await meta.codeToToken(req.query.code, `http://localhost:${port}/auth/meta/callback`);
       const found = await meta.discoverAccounts(await meta.exchangeLongLived(short));
-      found.forEach(upsertAccount);
+      biz.groupDiscovered(found.map(upsertAccount));
       log('info', `Connected ${found.length} Meta account(s) via login`);
       res.redirect(`/#/accounts?connected=${found.length}`);
     } catch (e) {
@@ -158,6 +186,7 @@ export function createApp({ port = 3123 } = {}) {
       where.push(`p.status IN (${list.map(() => '?').join(',')})`); args.push(...list);
     }
     if (req.query.account) { where.push('p.account_id = ?'); args.push(req.query.account); }
+    if (req.query.business) { where.push('p.business_id = ?'); args.push(req.query.business); }
     if (req.query.from) { where.push('COALESCE(p.published_at, p.scheduled_at) >= ?'); args.push(req.query.from); }
     if (req.query.to) { where.push('COALESCE(p.published_at, p.scheduled_at) < ?'); args.push(req.query.to); }
     if (req.query.q) { where.push('p.text LIKE ?'); args.push(`%${req.query.q}%`); }
@@ -223,8 +252,8 @@ export function createApp({ port = 3123 } = {}) {
     db.exec('BEGIN');
     try {
       for (const { a, t, draft } of plans) {
-        const info = db.prepare(`INSERT INTO posts(group_id, account_id, platform, channel_label, text, link, media, post_type, status, in_queue, scheduled_at, tags)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(groupId, a.id, a.platform, engine.labelFor(a), text, link, draft.media,
+        const info = db.prepare(`INSERT INTO posts(group_id, account_id, business_id, platform, channel_label, text, link, media, post_type, status, in_queue, scheduled_at, tags)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(groupId, a.id, a.business_id ?? null, a.platform, engine.labelFor(a), text, link, draft.media,
           engine.postTypeOf(draft), t.status, t.in_queue, t.scheduled_at, b.tags || null);
         created.push({ id: Number(info.lastInsertRowid), now: t.now });
       }
@@ -249,9 +278,9 @@ export function createApp({ port = 3123 } = {}) {
       const problems = engine.validateForAccount(a, draft);
       if (problems.length) throw bad(problems.join(' '));
     }
-    db.prepare(`UPDATE posts SET account_id=?, platform=?, channel_label=?, text=?, link=?, media=?, post_type=?, status=?, in_queue=?,
+    db.prepare(`UPDATE posts SET account_id=?, business_id=?, platform=?, channel_label=?, text=?, link=?, media=?, post_type=?, status=?, in_queue=?,
       scheduled_at=?, error=NULL, tags=COALESCE(?, tags), updated_at=? WHERE id=?`)
-      .run(a.id, a.platform, engine.labelFor(a), draft.text, draft.link, draft.media, engine.postTypeOf(draft), t.status,
+      .run(a.id, a.business_id ?? null, a.platform, engine.labelFor(a), draft.text, draft.link, draft.media, engine.postTypeOf(draft), t.status,
         t.in_queue ? 1 : 0, t.scheduled_at, b.tags ?? null, nowIso(), p.id);
     if (t.now) await engine.publishPost(p.id);
     res.json(shapePost(getPost(p.id)));
@@ -269,8 +298,9 @@ export function createApp({ port = 3123 } = {}) {
   app.post('/api/posts/:id/duplicate', wrap((req, res) => {
     const p = getPost(req.params.id);
     if (!p) throw bad('Not found', 404);
-    const info = db.prepare(`INSERT INTO posts(account_id, platform, channel_label, text, link, media, post_type, status)
-      VALUES(?,?,?,?,?,?,?,'draft')`).run(p.account_id, p.platform, p.channel_label, p.text, p.link, p.media, p.post_type);
+    const owner = p.account_id ? getAccount(p.account_id) : null;
+    const info = db.prepare(`INSERT INTO posts(account_id, business_id, platform, channel_label, text, link, media, post_type, status)
+      VALUES(?,?,?,?,?,?,?,?,'draft')`).run(p.account_id, owner ? owner.business_id ?? null : p.business_id, p.platform, p.channel_label, p.text, p.link, p.media, p.post_type);
     res.json(shapePost(getPost(Number(info.lastInsertRowid))));
   }));
 

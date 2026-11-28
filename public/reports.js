@@ -1,4 +1,4 @@
-import { api, esc, fmt, pct, state, avatar } from './app.js';
+import { api, esc, fmt, pct, filterParams, filterLabel } from './app.js';
 
 const charts = [];
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -25,7 +25,7 @@ export async function renderReports(main) {
   charts.splice(0).forEach((c) => c.destroy());
   const { from, to } = rangeDates();
   const q = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
-  if (state.filter) q.set('account', state.filter);
+  for (const [k, v] of Object.entries(filterParams())) q.set(k, v);
   if (rangeState.channel) q.set('channel', rangeState.channel);
   const r = await api(`/api/reports?${q}`);
   const t = r.totals, p = r.previous;
@@ -42,7 +42,7 @@ export async function renderReports(main) {
 
   const best = r.heatmap.flatMap((row, d) => row.map((c, h) => ({ d, h, ...c }))).filter((c) => c.posts >= 2).sort((a, b) => b.avg_engagements - a.avg_engagements).slice(0, 3);
 
-  main.innerHTML = `<div class="page-head"><div><h1>Reports</h1><div class="muted">${from.toLocaleDateString()} – ${new Date(to.getTime() - 1).toLocaleDateString()}${state.filter ? ' · filtered to one channel (sidebar)' : ''}</div></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Reports</h1><div class="muted">${from.toLocaleDateString()} – ${new Date(to.getTime() - 1).toLocaleDateString()}${filterLabel() ? ` · ${esc(filterLabel())} (change in the sidebar)` : ' · all businesses'}</div></div>
     <div class="row">
       <div class="tabs" id="rPreset">${[['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['365', '12 months'], ['custom', 'Custom']].map(([k, l]) => `<button data-k="${k}" class="${rangeState.preset === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span id="rCustom" ${rangeState.preset === 'custom' ? '' : 'hidden'}><input type="date" id="rFrom" value="${rangeState.from || from.toLocaleDateString('en-CA')}"> – <input type="date" id="rTo" value="${rangeState.to || new Date(to - 1).toLocaleDateString('en-CA')}"> <button class="btn small" id="rApply">Apply</button></span>
@@ -62,6 +62,7 @@ export async function renderReports(main) {
         : '<div class="empty">Follower counts are recorded each time metrics refresh. Growth appears after a few days.</div>'}</div>
     </div>
 
+    ${filterLabel() ? '' : `<div class="card" style="margin-top:16px"><h2>By business</h2>${groupTable(r.by_business, 'Business')}</div>`}
     <div class="grid2" style="margin-top:16px">
       <div class="card"><h2>By channel</h2>${groupTable(r.by_channel, 'Channel')}</div>
       <div class="card"><h2>By post type</h2>${groupTable(r.by_type, 'Type')}</div>

@@ -166,9 +166,9 @@ export async function syncHistory({ days } = {}) {
           ? ({ CAROUSEL_ALBUM: 'carousel', VIDEO: 'video', IMAGE: 'image' }[p.media_type] || 'image')
           : (p.attachments?.data?.[0]?.media_type === 'video' ? 'video' : p.attachments?.data?.[0]?.media_type === 'photo' ? 'image' : p.attachments?.data?.[0]?.media_type === 'album' ? 'carousel' : p.attachments?.data?.[0]?.media_type === 'link' ? 'link' : 'text');
         const media = p.media_url || p.thumbnail_url ? [{ url: p.thumbnail_url || p.media_url, type: p.media_type === 'VIDEO' ? 'video' : 'image', remote: true }] : [];
-        db.prepare(`INSERT INTO posts(account_id, platform, channel_label, text, media, post_type, status, published_at, scheduled_at, external_id, permalink, source)
-          VALUES(?,?,?,?,?,?, 'published', ?, ?, ?, ?, 'synced')`)
-          .run(a.id, a.platform, labelFor(a), p.message || p.caption || '', JSON.stringify(media), type,
+        db.prepare(`INSERT INTO posts(account_id, business_id, platform, channel_label, text, media, post_type, status, published_at, scheduled_at, external_id, permalink, source)
+          VALUES(?,?,?,?,?,?,?, 'published', ?, ?, ?, ?, 'synced')`)
+          .run(a.id, a.business_id ?? null, a.platform, labelFor(a), p.message || p.caption || '', JSON.stringify(media), type,
             new Date(p.created_time || p.timestamp).toISOString(), new Date(p.created_time || p.timestamp).toISOString(), p.id, p.permalink_url || p.permalink || null);
         added++;
       }

@@ -176,7 +176,7 @@ test('metrics refresh, reports totals, previous-period comparison and CSV export
 
   const csv = await call('GET', `/api/reports/export.csv?account=${a.id}`);
   const lines = csv.data.split('\r\n');
-  assert.match(lines[0], /^published_at,channel,platform/);
+  assert.match(lines[0], /^published_at,business,channel,platform/);
   assert.equal(lines.length, 5);
 });
 

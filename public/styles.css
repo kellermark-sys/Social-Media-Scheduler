@@ -48,6 +48,20 @@ nav a.active { background: var(--accent-soft); color: var(--accent); font-weight
 .side-accounts .acct { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; cursor: pointer; font-size: 13px; }
 .side-accounts .acct.on { background: var(--accent-soft); }
 .side-accounts .acct span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-accounts .acct.biz { font-weight: 600; margin-top: 4px; }
+.side-accounts .acct.chan { padding-left: 22px; font-size: 12.5px; }
+.biz-dot { width: 22px; height: 22px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex: none; }
+.biz-dot.all { background: var(--soft); color: var(--muted); }
+.biz-dot.big { width: 34px; height: 34px; font-size: 16px; border-radius: 9px; }
+.slot-card { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.slot-card.empty-slot { border-style: dashed; }
+.kit-bar { display: flex; flex-direction: column; gap: 8px; }
+.kit-bar .voice { white-space: pre-wrap; background: var(--bg); padding: 8px; border-radius: 6px; margin-top: 4px; }
+.asset-pick img, .asset-pick video { cursor: pointer; }
+.asset-pick img:hover, .asset-pick video:hover { outline: 2px solid var(--accent); }
+.asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.asset { border: 1px solid var(--line); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.asset img, .asset video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--thumb-bg); }
 
 main { padding: 24px 32px 60px; max-width: 1280px; width: 100%; min-width: 0; }
 .grid2 > * { min-width: 0; }

@@ -87,6 +87,41 @@ CREATE TABLE IF NOT EXISTS activity_log (
 );
 `);
 
+// ---------- Businesses (added in v1.1; migrations are idempotent) ----------
+db.exec(`
+CREATE TABLE IF NOT EXISTS businesses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  -- Design kit (kept lean: things that speed up writing posts)
+  voice TEXT NOT NULL DEFAULT '',             -- brand voice / guidelines notes
+  footer TEXT NOT NULL DEFAULT '',            -- caption footer / signature
+  hashtag_groups TEXT NOT NULL DEFAULT '[]',  -- JSON [{name, tags}]
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS business_assets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  file TEXT NOT NULL,
+  type TEXT NOT NULL,                          -- image | video
+  name TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+`);
+
+function addColumn(table, column, ddl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+}
+addColumn('accounts', 'business_id', 'business_id INTEGER REFERENCES businesses(id) ON DELETE SET NULL');
+addColumn('posts', 'business_id', 'business_id INTEGER REFERENCES businesses(id) ON DELETE SET NULL');
+db.exec(`
+-- A business has at most one channel per network (one Facebook Page, one Instagram account).
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_business_platform ON accounts(business_id, platform) WHERE business_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_posts_business ON posts(business_id);
+UPDATE posts SET business_id = (SELECT business_id FROM accounts a WHERE a.id = posts.account_id)
+  WHERE business_id IS NULL AND account_id IS NOT NULL;
+`);
+
 const DEFAULTS = {
   graph_version: 'v23.0',
   meta_app_id: '',
