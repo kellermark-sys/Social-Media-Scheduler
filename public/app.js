@@ -102,7 +102,7 @@ function postCard(p, actions) {
       ${p.platform === 'facebook' ? `<span>Clicks <b>${fmt(p.clicks)}</b></span>` : ''}
       <span>Engagements <b>${fmt(p.engagements)}</b></span>${p.reach ? `<span>Eng. rate <b>${pct(p.engagements / p.reach)}</b></span>` : ''}</div>` : '';
   return `<div class="card post" data-id="${p.id}">
-    <div><div class="time">${when ? timeFmt(when) : '—'}</div>${p.in_queue ? '<span class="pill queue">queue</span>' : ''}</div>
+    <div><div class="time">${when ? timeFmt(when) : p.created_at ? `<span class="small muted">Created<br>${new Date(p.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>` : '—'}</div>${p.in_queue ? '<span class="pill queue">queue</span>' : ''}</div>
     <div>
       <div class="meta">${avatar(a, 20)} <span>${esc(p.channel_label || 'No account')}</span>
         <span class="pill">${esc(p.post_type || '')}</span>${p.source !== 'app' ? `<span class="pill">${esc(p.source === 'buffer' ? 'from Buffer' : 'synced')}</span>` : ''}
@@ -125,6 +125,14 @@ function groupedByDay(posts, render) {
     html += render(p);
   }
   return html;
+}
+
+/** Drafts: ones with a planned date under that date, the rest in one undated section, newest first. */
+function draftGroups(posts, render) {
+  const dated = posts.filter((p) => p.scheduled_at).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+  const undated = posts.filter((p) => !p.scheduled_at).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  return groupedByDay(dated, render)
+    + (undated.length ? `<div class="day-head">Not scheduled · newest first</div>${undated.map(render).join('')}` : '');
 }
 
 function bindPostActions(root, posts, reload) {
@@ -150,7 +158,7 @@ function bindPostActions(root, posts, reload) {
 
 const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== '')).toString();
 
-async function listView(main, { title, status, empty, actions, extra = '', subtitle = '' }) {
+async function listView(main, { title, status, empty, actions, extra = '', subtitle = '', group = groupedByDay }) {
   const pick = state.listChannels;
   const draw = (all) => {
     // Channel chips: the channels in the sidebar's scope. Hidden when the sidebar already picks one channel.
@@ -166,7 +174,7 @@ async function listView(main, { title, status, empty, actions, extra = '', subti
     const none = pick.size ? `<div class="card empty">Nothing here for the selected channel${pick.size > 1 ? 's' : ''}.</div>` : `<div class="card empty">${empty}</div>`;
     main.innerHTML = `<div class="page-head"><div><h1>${title}</h1><div class="muted">${subtitle}</div></div><div class="row">${extra}</div></div>
       ${chips}
-      <div id="list">${posts.length ? groupedByDay(posts, (p) => postCard(p, actions(p))) : none}</div>`;
+      <div id="list">${posts.length ? group(posts, (p) => postCard(p, actions(p))) : none}</div>`;
     main.querySelectorAll('.list-filter .chip').forEach((c) => c.onclick = () => {
       if (c.dataset.ch === 'all') pick.clear();
       else {
@@ -205,7 +213,7 @@ const views = {
     actions: () => [['edit', 'Edit'], ['now', 'Post now'], ['dup', 'Duplicate'], ['delete', 'Delete', 'danger']],
   }),
   drafts: (m) => listView(m, {
-    title: 'Drafts', status: 'draft', empty: 'No drafts.',
+    title: 'Drafts', status: 'draft', empty: 'No drafts.', group: draftGroups,
     actions: (p) => [['edit', 'Edit'], ...(p.account_id ? [['queue', 'Add to queue']] : []), ['delete', 'Delete', 'danger']],
   }),
   sent: (m) => listView(m, {
