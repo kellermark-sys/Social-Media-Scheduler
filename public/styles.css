@@ -101,7 +101,7 @@ label.field input, label.field select { font-weight: 400; }
 .post { display: grid; grid-template-columns: 70px 1fr auto; gap: 14px; align-items: start; }
 .post + .post { margin-top: 8px; }
 .post .time { font-weight: 600; }
-.post .text { white-space: pre-wrap; word-break: break-word; max-height: 7.5em; overflow: hidden; }
+.post .text { white-space: pre-wrap; word-break: break-word; max-height: 10em; overflow-y: auto; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--muted) transparent; }
 .post .meta { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 13px; color: var(--muted); }
 .post .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 260px; }
 .thumbs { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
