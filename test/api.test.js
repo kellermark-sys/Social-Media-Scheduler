@@ -181,21 +181,9 @@ test('metrics refresh, reports totals, previous-period comparison and CSV export
   assert.equal(lines.length, 5);
 });
 
-test('Buffer CSV import through the API: preview guesses mapping, commit imports', async () => {
-  const csv = 'Date,Post Text,Channel,Likes,Comments,Reach\n2025-06-01 12:00,"From Buffer, with comma",Instagram mybrand,40,5,1000\n';
-  const fd = new FormData();
-  fd.append('file', new Blob([csv], { type: 'text/csv' }), 'buffer.csv');
-  const pv = (await call('POST', '/api/import/preview', fd)).data;
-  assert.equal(pv.total, 1);
-  assert.equal(pv.mapping.text, 'Post Text');
-  assert.deepEqual(pv.channels, ['Instagram mybrand']);
-  const res = (await call('POST', '/api/import/commit', { token: pv.token, mapping: pv.mapping })).data;
-  assert.equal(res.published, 1);
-  const r = (await call('GET', '/api/reports?from=2025-05-01T00:00:00Z&to=2025-07-01T00:00:00Z')).data;
-  assert.equal(r.totals.posts, 1);
-  assert.equal(r.totals.likes, 40);
-  assert.equal(r.by_channel[0].key, 'Instagram mybrand');
-  assert.equal((await call('POST', '/api/import/commit', { token: pv.token, mapping: pv.mapping })).status, 400, 'token is single-use');
+test('the Buffer CSV import is gone', async () => {
+  assert.equal((await call('POST', '/api/import/preview', { x: 1 })).status, 404);
+  assert.equal((await call('POST', '/api/import/commit', { x: 1 })).status, 404);
 });
 
 test('settings never return the app secret', async () => {

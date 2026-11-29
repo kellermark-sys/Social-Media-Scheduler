@@ -172,15 +172,3 @@ test('design kit asset library: upload, attach to a post, delete keeps files pos
   assert.equal((await call('GET', `/api/businesses/${b.id}`)).data.assets.length, 0);
   assert.equal((await call('DELETE', `/api/businesses/${b.id}/assets/${logo.id}`)).status, 404);
 });
-
-test('Buffer import can put history from unconnected channels under a business', async () => {
-  const b = (await call('POST', '/api/businesses', { name: 'Imported Biz' })).data;
-  const csv = 'Date,Text,Channel,Likes\n2025-02-01 10:00,LinkedIn history,LinkedIn Acme,7\n';
-  const fd = new FormData();
-  fd.append('file', new Blob([csv], { type: 'text/csv' }), 'b.csv');
-  const pv = (await call('POST', '/api/import/preview', fd)).data;
-  await call('POST', '/api/import/commit', { token: pv.token, mapping: pv.mapping, businessId: b.id });
-  const r = (await call('GET', `/api/reports?business=${b.id}&from=2025-01-01T00:00:00Z&to=2025-03-01T00:00:00Z`)).data;
-  assert.equal(r.totals.posts, 1);
-  assert.equal(r.totals.likes, 7);
-});

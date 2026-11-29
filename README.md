@@ -51,8 +51,7 @@ The app can stay in Development mode because only you use it, so no App Review i
   - Top posts
   - CSV export
 - **Sync history** pulls in posts you published elsewhere, so reports are complete.
-- **Light, Dark and System themes**: switch them at the bottom of the sidebar. System follows your Windows setting, and your choice is remembered.
-- **Import from Buffer**: upload Buffer CSV exports. Past posts and their metrics become history, and upcoming posts become scheduled posts or drafts.
+- **Light, Dark and System themes**: switch them under **Settings → Appearance**. System follows your Windows setting, and your choice is remembered.
 
 ## Security
 

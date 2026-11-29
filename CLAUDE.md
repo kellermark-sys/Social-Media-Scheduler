@@ -124,7 +124,7 @@ The owner's newsletter **Intelligent Aging** is on beehiiv (publication `pub_dca
   - `src/app.js`: routes and the local-only guard.
   - `src/engine.js`: publishing, metrics and history sync.
   - `src/meta.js`: the Graph API client.
-  - `src/businesses.js`, `src/reports.js`, `src/importer.js`, `src/queue.js`: the other features.
+  - `src/businesses.js`, `src/reports.js`, `src/queue.js`: the other features.
   - `src/secrets.js`: encryption at rest, with a DPAPI-locked key.
   - `src/tls.js`: the localhost HTTPS certificate for the Facebook login callback.
 - **Tests:** run `npm test`. The tests use throwaway databases and a mocked Meta API, so they never touch `data/` or real accounts.

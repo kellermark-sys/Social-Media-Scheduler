@@ -231,7 +231,6 @@ const views = {
   accounts: renderAccounts,
   businesses: (m) => renderBusinesses(m),
   business: (m, id) => renderDesignKit(m, Number(id)),
-  import: renderImport,
   settings: renderSettings,
 };
 
@@ -722,66 +721,6 @@ async function renderDesignKit(main, id) {
   }));
 }
 
-// ---------- import ----------
-const IMPORT_FIELDS = [['date', 'Date / time *'], ['time', 'Time (if separate)'], ['text', 'Post text *'], ['channel', 'Channel / profile'], ['platform', 'Network'], ['status', 'Status'], ['link', 'Link / permalink'], ['media', 'Media URL'], ['post_type', 'Post type'],
-  ['reach', 'Reach'], ['impressions', 'Impressions / views'], ['likes', 'Likes / reactions'], ['comments', 'Comments'], ['shares', 'Shares'], ['saves', 'Saves'], ['clicks', 'Clicks'], ['engagements', 'Engagements (total)']];
-
-async function renderImport(main) {
-  main.innerHTML = `<div class="page-head"><h1>Import from Buffer</h1></div>
-    <div class="card stack">
-      <p style="margin:0">Bring your Buffer history and queue into this app so reports start with your past data.</p>
-      <ol class="steps muted">
-        <li>In Buffer, open <b>Analyze</b> → pick a channel → <b>Export</b> → CSV (repeat for each channel), and/or export your <b>Publish</b> posts.</li>
-        <li>Upload each CSV here, check the column mapping, then import.</li>
-        <li>Past posts become <b>Sent</b> history with their metrics. Future posts become <b>scheduled</b> (if the channel matches a connected account) or <b>drafts</b>.</li>
-      </ol>
-      <div class="row"><input type="file" id="csv" accept=".csv,text/csv"><button class="btn primary" id="prev">Preview</button></div>
-    </div><div id="imp"></div>`;
-  $('#prev').onclick = guard(async () => {
-    const f = $('#csv').files[0];
-    if (!f) throw new Error('Choose a CSV file first.');
-    const fd = new FormData(); fd.append('file', f);
-    const pv = await api('/api/import/preview', { method: 'POST', body: fd });
-    drawImport(pv);
-  });
-}
-
-function drawImport(pv) {
-  const opt = (sel) => `<option value="">— none —</option>` + pv.headers.map((h) => `<option ${h === sel ? 'selected' : ''}>${esc(h)}</option>`).join('');
-  $('#imp').innerHTML = `<div class="card stack" style="margin-top:16px">
-    <h2>${pv.total.toLocaleString()} rows found — map the columns</h2>
-    <div class="grid2">${IMPORT_FIELDS.map(([k, l]) => `<label class="field small">${l}<select data-f="${k}">${opt(pv.mapping[k])}</select></label>`).join('')}</div>
-    <div class="grid2">
-      <label class="field small">Channel name if the file has no channel column<input id="defCh" placeholder="e.g. Instagram: @mybrand"></label>
-      <label class="field small">Network if not in the file<select id="defPl"><option value="">auto-detect</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="linkedin">LinkedIn</option><option value="twitter">X / Twitter</option></select></label>
-    </div>
-    <div><h3>Match channels to connected accounts</h3><div id="chMap" class="stack"></div></div>
-    <label class="field small">Business for posts from channels that aren't connected<select id="impBiz"><option value="">None</option>${state.businesses.map((b) => `<option value="${b.id}" ${state.filter.business === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
-    <label class="row small"><input type="checkbox" id="futDraft"> Import future posts as drafts instead of scheduling them</label>
-    <details><summary class="small">Sample rows</summary><div style="overflow:auto"><table><tr>${pv.headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${pv.sample.map((r) => `<tr>${pv.headers.map((h) => `<td class="clip">${esc(r[h])}</td>`).join('')}</tr>`).join('')}</table></div></details>
-    <div><button class="btn primary" id="doImp">Import ${pv.total.toLocaleString()} rows</button></div>
-    <div id="impRes"></div></div>`;
-  const drawCh = () => {
-    const chCol = $('#imp select[data-f=channel]').value;
-    const chans = chCol ? [...new Set(pv.sample.map((r) => r[chCol]).concat(pv.channels))].filter(Boolean) : [$('#defCh').value || 'Buffer import'];
-    $('#chMap').innerHTML = chans.map((c) => `<div class="row"><span class="grow">${esc(c)}</span><select data-ch="${esc(c)}"><option value="">Auto-match / keep as history only</option>${state.accounts.map((a) => `<option value="${a.id}">${esc(a.label)}</option>`).join('')}</select></div>`).join('');
-  };
-  drawCh();
-  $('#imp select[data-f=channel]').onchange = drawCh;
-  $('#defCh').oninput = drawCh;
-  $('#doImp').onclick = guard(async (e) => {
-    const mapping = {};
-    $('#imp').querySelectorAll('select[data-f]').forEach((s) => { if (s.value) mapping[s.dataset.f] = s.value; });
-    if (!mapping.date && !mapping.text) throw new Error('Map at least the date or the text column.');
-    const accountMap = {};
-    $('#chMap').querySelectorAll('select').forEach((s) => { if (s.value) accountMap[s.dataset.ch] = Number(s.value); });
-    e.target.disabled = true;
-    const r = await api('/api/import/commit', { method: 'POST', body: { token: pv.token, mapping, accountMap, defaultChannel: $('#defCh').value || null, defaultPlatform: $('#defPl').value || null, futureAs: $('#futDraft').checked ? 'draft' : 'scheduled', businessId: $('#impBiz').value || null } });
-    $('#impRes').innerHTML = `<div class="card" style="background:var(--ok-soft)">Imported <b>${r.published}</b> published posts, <b>${r.scheduled}</b> scheduled, <b>${r.drafts}</b> drafts. Skipped ${r.skipped} (empty or already imported). <a href="#/reports">See reports →</a></div>`;
-    loadCounts();
-  });
-}
-
 // ---------- settings ----------
 async function renderSettings(main) {
   const s = await api('/api/settings');
@@ -789,6 +728,14 @@ async function renderSettings(main) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   if (params.get('error')) toast(params.get('error'), true);
   main.innerHTML = `<div class="page-head"><h1>Settings</h1></div>
+    <div class="card row" style="margin-bottom:16px">
+      <div class="grow"><h2 style="margin:0">Appearance</h2><div class="muted small">System follows your Windows light or dark setting. Your choice is remembered on this computer.</div></div>
+      <div class="theme-switch" id="themeSwitch" role="group" aria-label="Theme">
+        <button data-theme="light" title="Light mode">☀ Light</button>
+        <button data-theme="dark" title="Dark mode">☾ Dark</button>
+        <button data-theme="system" title="Follow your Windows setting">⚙ System</button>
+      </div>
+    </div>
     <div class="grid2">
       <div class="card stack">
         <h2>Meta (Facebook + Instagram) app</h2>
@@ -825,6 +772,7 @@ async function renderSettings(main) {
     </div>
     <div class="card" style="margin-top:16px"><h2>Activity log</h2>
       <table>${logRows.map((r) => `<tr><td class="small muted" style="white-space:nowrap">${new Date(r.at).toLocaleString()}</td><td class="small ${r.level === 'error' ? 'down' : ''}">${esc(r.message)}</td></tr>`).join('') || '<tr><td class="muted">Nothing yet.</td></tr>'}</table></div>`;
+  bindThemeSwitch();
   $('#sSave').onclick = guard(async () => {
     await api('/api/settings', { method: 'PUT', body: {
       meta_app_id: $('#s_id').value, meta_app_secret: $('#s_secret').value, graph_version: $('#s_ver').value,
@@ -851,10 +799,14 @@ function applyTheme() {
   if (changed && location.hash.startsWith('#/reports')) route();
 }
 
-document.querySelectorAll('#themeSwitch button').forEach((b) => b.onclick = () => {
-  localStorage.setItem('theme', b.dataset.theme);
+// The Light / Dark / System switch lives on the Settings page.
+function bindThemeSwitch() {
+  document.querySelectorAll('#themeSwitch button').forEach((b) => b.onclick = () => {
+    localStorage.setItem('theme', b.dataset.theme);
+    applyTheme();
+  });
   applyTheme();
-});
+}
 darkQuery.addEventListener('change', () => { if (themePref() === 'system') applyTheme(); });
 applyTheme();
 

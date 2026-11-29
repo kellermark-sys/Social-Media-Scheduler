@@ -7,7 +7,6 @@ import { db, UPLOAD_DIR, allSettings, setSetting, getSetting, log, nowIso } from
 import * as meta from './meta.js';
 import * as engine from './engine.js';
 import { slotsFor, setSlots, seedDefaultSlots, nextSlot } from './queue.js';
-import { parseCsv, guessMapping, importRows } from './importer.js';
 import { buildReport, reportCsv } from './reports.js';
 import * as biz from './businesses.js';
 import { encrypt, setSecretSetting, migrateSecrets } from './secrets.js';
@@ -33,7 +32,6 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
     limits: { fileSize: 1024 * 1024 * 1024 },
     fileFilter: (_req, file, cb) => cb(null, /^(image|video)\//.test(file.mimetype)),
   });
-  const csvUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
   // Run inside .then() so errors thrown synchronously are caught too and returned as JSON.
   const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => {
@@ -366,31 +364,8 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
     res.send(reportCsv(req.query));
   });
 
-  // ---------- Import ----------
-  app.post('/api/import/preview', csvUpload.single('file'), wrap((req, res) => {
-    if (!req.file) throw bad('Choose a CSV file.');
-    const { headers, rows } = parseCsv(req.file.buffer.toString('utf8'));
-    if (!headers.length) throw bad('That file has no header row.');
-    const token = crypto.randomUUID();
-    pendingImports.set(token, rows);
-    setTimeout(() => pendingImports.delete(token), 30 * 60_000).unref();
-    const mapping = guessMapping(headers);
-    const channels = mapping.channel ? [...new Set(rows.map((r) => r[mapping.channel]).filter(Boolean))] : [];
-    res.json({ token, headers, mapping, total: rows.length, sample: rows.slice(0, 5), channels });
-  }));
-  app.post('/api/import/commit', wrap((req, res) => {
-    const rows = pendingImports.get(req.body.token);
-    if (!rows) throw bad('Upload the file again (the preview expired).');
-    const result = importRows(rows, req.body);
-    pendingImports.delete(req.body.token);
-    log('info', `Buffer import: ${JSON.stringify(result)}`);
-    res.json(result);
-  }));
-
   return app;
 }
-
-const pendingImports = new Map();
 
 // ---------- Protection from other websites ----------
 // The app runs on your computer, but any web page you visit could try to talk to it.
