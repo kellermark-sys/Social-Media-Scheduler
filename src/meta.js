@@ -217,13 +217,18 @@ export async function publishInstagram(account, post) {
 // ---------- Insights ----------
 
 // Meta renames/deprecates metrics regularly, so ask for each candidate and keep what works.
-async function tryInsights(objectId, metrics, token, extra = {}) {
+/** Reads insights, one metric at a time if Meta rejects the batch. Object-valued metrics
+ *  are summed into `values` and also kept as-is in `breakdowns`. */
+async function tryInsights(objectId, metrics, token, extra = {}, breakdowns = {}) {
   const values = {};
   const read = (data) => {
     for (const d of data || []) {
       const v = d.values?.[0]?.value ?? d.total_value?.value;
       if (typeof v === 'number') values[d.name] = v;
-      else if (v && typeof v === 'object') values[d.name] = Object.values(v).reduce((a, b) => a + (Number(b) || 0), 0);
+      else if (v && typeof v === 'object') {
+        breakdowns[d.name] = v;
+        values[d.name] = Object.values(v).reduce((a, b) => a + (Number(b) || 0), 0);
+      }
     }
   };
   try {
@@ -238,15 +243,29 @@ async function tryInsights(objectId, metrics, token, extra = {}) {
 
 export async function facebookPostMetrics(account, externalId) {
   const token = account.access_token;
-  const p = await gget(externalId, {
-    fields: 'permalink_url,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)',
-  }, token);
+  // Reading reaction and comment counts from the post itself needs the 'pages_read_user_content'
+  // permission, which most apps don't have. Without it, fall back to the basic fields and take
+  // the counts from Insights, which only needs read_insights.
+  let p;
+  let fieldsError = null;
+  try {
+    p = await gget(externalId, {
+      fields: 'permalink_url,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)',
+    }, token);
+  } catch (e) {
+    fieldsError = e;
+    p = await gget(externalId, { fields: 'permalink_url,shares' }, token).catch(() => ({}));
+  }
+  const byType = {};
   const ins = await tryInsights(externalId, [
     'post_impressions', 'post_impressions_unique', 'post_clicks', 'post_media_view', 'post_total_media_view_unique',
-  ], token);
-  const likes = p.reactions?.summary?.total_count ?? 0;
-  const comments = p.comments?.summary?.total_count ?? 0;
-  const shares = p.shares?.count ?? 0;
+    'post_reactions_by_type_total', 'post_activity_by_action_type',
+  ], token, {}, byType);
+  if (fieldsError && !Object.keys(ins).length) throw fieldsError;
+  const activity = byType.post_activity_by_action_type || {};
+  const likes = p.reactions?.summary?.total_count ?? ins.post_reactions_by_type_total ?? activity.like ?? 0;
+  const comments = p.comments?.summary?.total_count ?? activity.comment ?? 0;
+  const shares = p.shares?.count ?? activity.share ?? 0;
   const clicks = ins.post_clicks ?? 0;
   return {
     permalink: p.permalink_url,
@@ -254,7 +273,7 @@ export async function facebookPostMetrics(account, externalId) {
     impressions: ins.post_media_view ?? ins.post_impressions ?? null,
     likes, comments, shares, saves: 0, clicks,
     engagements: likes + comments + shares + clicks,
-    raw: { ...ins },
+    raw: { ...ins, ...Object.fromEntries(Object.entries(byType).map(([k, v]) => [`${k}_detail`, v])) },
   };
 }
 

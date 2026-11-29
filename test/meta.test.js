@@ -136,6 +136,35 @@ test('Facebook metrics combine post fields and insights', async () => {
   assert.equal(m.engagements, 20 + 6 + 4 + 9);
 });
 
+test('Facebook metrics still work without pages_read_user_content, using Insights for the counts', async () => {
+  const denied = { error: { message: "(#10) This endpoint requires the 'pages_read_user_content' permission", code: 10 } };
+  on('GET', 'PAGE1_8', denied, (c) => c.query.fields.includes('reactions'));
+  on('GET', 'PAGE1_8', { permalink_url: 'u8', shares: { count: 2 } });
+  on('GET', 'PAGE1_8/insights', { error: { message: 'invalid metric', code: 100 } }, (c) => c.query.metric.includes(','));
+  on('GET', 'PAGE1_8/insights', { error: { message: 'deprecated', code: 100 } }, (c) => c.query.metric === 'post_impressions');
+  on('GET', 'PAGE1_8/insights', (c) => ({ data: [{
+    post_media_view: { name: 'post_media_view', values: [{ value: 1500 }] },
+    post_total_media_view_unique: { name: 'post_total_media_view_unique', values: [{ value: 900 }] },
+    post_clicks: { name: 'post_clicks', values: [{ value: 5 }] },
+    post_reactions_by_type_total: { name: 'post_reactions_by_type_total', values: [{ value: { like: 12, love: 3 } }] },
+    post_activity_by_action_type: { name: 'post_activity_by_action_type', values: [{ value: { like: 15, comment: 4, share: 2 } }] },
+  }[c.query.metric]].filter(Boolean) }));
+  const m = await meta.facebookPostMetrics(fb, 'PAGE1_8');
+  assert.equal(m.permalink, 'u8');
+  assert.equal(m.reach, 900);
+  assert.equal(m.impressions, 1500);
+  assert.equal(m.likes, 15);
+  assert.equal(m.comments, 4);
+  assert.equal(m.shares, 2);
+  assert.equal(m.engagements, 15 + 4 + 2 + 5);
+});
+
+test('Facebook metrics report the permission error when nothing at all can be read', async () => {
+  on('GET', 'PAGE1_9', { error: { message: "(#10) This endpoint requires the 'pages_read_user_content' permission", code: 10 } });
+  on('GET', 'PAGE1_9/insights', { error: { message: 'no access', code: 10 } });
+  await assert.rejects(meta.facebookPostMetrics(fb, 'PAGE1_9'), /pages_read_user_content/);
+});
+
 test('discoverAccounts returns Pages and their linked Instagram accounts, following paging', async () => {
   on('GET', 'me/accounts', { data: [{ id: 'P1', name: 'Page One', access_token: 'T1', instagram_business_account: { id: 'I1', username: 'one' } }], paging: { next: 'https://graph.facebook.com/v23.0/me/accounts2' } });
   on('GET', 'me/accounts2', { data: [{ id: 'P2', name: 'Page Two', access_token: 'T2' }] });
