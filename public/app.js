@@ -34,7 +34,8 @@ const mediaSrc = (m) => (m.remote ? m.url : `/uploads/${encodeURIComponent(m.fil
 const PLATFORM_NAME = { facebook: 'Facebook', instagram: 'Instagram', test: 'Test' };
 
 // filter: the sidebar selection — a whole business, or one channel inside it.
-export const state = { accounts: [], businesses: [], filter: { business: null, account: null }, calMonth: null };
+// listChannels: channels picked with the chips above Queue/Drafts/Sent/Failed (empty = all).
+export const state = { accounts: [], businesses: [], filter: { business: null, account: null }, calMonth: null, listChannels: new Set() };
 export const filterParams = () => (state.filter.account ? { account: state.filter.account } : state.filter.business ? { business: state.filter.business } : {});
 export const filterLabel = () => {
   if (state.filter.account) return state.accounts.find((a) => a.id === state.filter.account)?.label || 'one channel';
@@ -51,7 +52,9 @@ export function avatar(a, size = 26) {
 }
 
 async function loadAccounts() {
-  [state.accounts, state.businesses] = await Promise.all([api('/api/accounts'), api('/api/businesses')]);
+  [state.allAccounts, state.businesses] = await Promise.all([api('/api/accounts'), api('/api/businesses')]);
+  // Personal channels are hidden everywhere except the Personal section of the Channels page.
+  state.accounts = state.allAccounts.filter((a) => !a.personal);
   // Drop a filter that points at something deleted.
   if (state.filter.account && !state.accounts.some((a) => a.id === state.filter.account)) state.filter.account = null;
   if (state.filter.business && !state.businesses.some((b) => b.id === state.filter.business)) state.filter.business = null;
@@ -148,13 +151,35 @@ function bindPostActions(root, posts, reload) {
 const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== '')).toString();
 
 async function listView(main, { title, status, empty, actions, extra = '', subtitle = '' }) {
-  const load = async () => {
-    const posts = await api(`/api/posts?${qs({ status, ...filterParams(), limit: 1000 })}`);
+  const pick = state.listChannels;
+  const draw = (all) => {
+    // Channel chips: the channels in the sidebar's scope. Hidden when the sidebar already picks one channel.
+    const inScope = state.filter.account ? [] : state.accounts.filter((a) => !state.filter.business || a.business_id === state.filter.business);
+    for (const id of [...pick]) if (!inScope.some((a) => a.id === id)) pick.delete(id);
+    const counts = {};
+    for (const p of all) counts[p.account_id] = (counts[p.account_id] || 0) + 1;
+    const posts = pick.size ? all.filter((p) => pick.has(p.account_id)) : all;
+    const chips = inScope.length > 1 ? `<div class="chips list-filter" role="group" aria-label="Filter by channel">
+        <div class="chip ${pick.size ? '' : 'on'}" data-ch="all"><span class="chip-all">∗</span>All channels <span class="muted">${all.length}</span></div>
+        ${inScope.map((a) => `<div class="chip ${pick.has(a.id) ? 'on' : ''}" data-ch="${a.id}" title="${esc(a.label)}">${avatar(a, 22)}${esc(channelName(a))} <span class="muted">${counts[a.id] || 0}</span></div>`).join('')}
+      </div>` : '';
+    const none = pick.size ? `<div class="card empty">Nothing here for the selected channel${pick.size > 1 ? 's' : ''}.</div>` : `<div class="card empty">${empty}</div>`;
     main.innerHTML = `<div class="page-head"><div><h1>${title}</h1><div class="muted">${subtitle}</div></div><div class="row">${extra}</div></div>
-      <div id="list">${posts.length ? groupedByDay(posts, (p) => postCard(p, actions(p))) : `<div class="card empty">${empty}</div>`}</div>`;
+      ${chips}
+      <div id="list">${posts.length ? groupedByDay(posts, (p) => postCard(p, actions(p))) : none}</div>`;
+    main.querySelectorAll('.list-filter .chip').forEach((c) => c.onclick = () => {
+      if (c.dataset.ch === 'all') pick.clear();
+      else {
+        const id = Number(c.dataset.ch);
+        pick.has(id) ? pick.delete(id) : pick.add(id);
+        if (pick.size === inScope.length) pick.clear(); // every channel picked = All
+      }
+      draw(all);
+    });
     bindPostActions(main, posts, load);
     main.querySelectorAll('[data-head]').forEach((b) => b.onclick = guard(() => headActions[b.dataset.head](b, load)));
   };
+  const load = async () => draw(await api(`/api/posts?${qs({ status, ...filterParams(), limit: 1000 })}`));
   await load();
 }
 
@@ -449,6 +474,7 @@ async function renderAccounts(main) {
   if (params.get('connected')) toast(`Connected ${params.get('connected')} account(s)`);
   if (params.get('error')) toast(params.get('error'), true);
   const settings = await api('/api/settings');
+  const personal = state.allAccounts.filter((a) => a.personal);
   main.innerHTML = `<div class="page-head"><div><h1>Channels</h1><div class="muted">Connect Facebook Pages and Instagram accounts, then group them under <a href="#/businesses">businesses</a>.</div></div></div>
     <div class="grid2">
       <div class="card stack">
@@ -472,9 +498,18 @@ async function renderAccounts(main) {
           <select class="small" data-act="biz" title="Business"><option value="">No business</option>${state.businesses.map((b) => `<option value="${b.id}" ${a.business_id === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
           <button class="btn small" data-act="sched">Posting schedule</button>
           <button class="btn small" data-act="toggle">${a.active ? 'Pause' : 'Resume'}</button>
+          <button class="btn small" data-act="personal" title="Hide this channel everywhere and never post to it">Mark personal</button>
           <button class="btn small danger" data-act="remove">Remove</button></div>
         <div class="sched" hidden style="margin-top:14px"></div>
-      </div>`).join('') || '<div class="card empty">No accounts yet.</div>'}</div>`;
+      </div>`).join('') || '<div class="card empty">No accounts yet.</div>'}</div>
+    ${personal.length ? `<h2 style="margin-top:24px">Personal (${personal.length})</h2>
+    <p class="muted small" style="margin-top:-6px">Hidden from the sidebar, composer, queue, calendar and reports. Nothing is ever posted to them.</p>
+    <div class="stack" id="personalList">${personal.map((a) => `
+      <div class="card" data-id="${a.id}">
+        <div class="row">${avatar(a, 34)}<div class="grow"><b>${esc(a.name)}</b> ${a.username ? `<span class="muted">@${esc(a.username)}</span>` : ''}<div class="small muted">${PLATFORM_NAME[a.platform]} · personal</div></div>
+          <button class="btn small" data-act="unhide">Unhide</button>
+          <button class="btn small danger" data-act="remove">Remove</button></div>
+      </div>`).join('')}</div>` : ''}`;
 
   $('#tokBtn').onclick = guard(async () => {
     const r = await api('/api/accounts/meta-token', { method: 'POST', body: { token: $('#tok').value } });
@@ -486,11 +521,11 @@ async function renderAccounts(main) {
     await api('/api/accounts/test', { method: 'POST', body: { name } });
     renderAccounts(main);
   });
-  main.querySelectorAll('#acctList .card[data-id]').forEach((card) => {
+  main.querySelectorAll('#acctList .card[data-id], #personalList .card[data-id]').forEach((card) => {
     const id = Number(card.dataset.id);
-    const a = state.accounts.find((x) => x.id === id);
+    const a = state.allAccounts.find((x) => x.id === id);
     const bizSel = card.querySelector('select[data-act=biz]');
-    bizSel.onchange = guard(async () => {
+    if (bizSel) bizSel.onchange = guard(async () => {
       try {
         await api(`/api/accounts/${id}`, { method: 'PATCH', body: { business_id: bizSel.value ? Number(bizSel.value) : null } });
         toast(bizSel.value ? `Moved to ${bizSel.selectedOptions[0].textContent}` : 'Removed from its business');
@@ -498,6 +533,25 @@ async function renderAccounts(main) {
     });
     card.querySelectorAll('button[data-act]').forEach((b) => b.onclick = guard(async () => {
       if (b.dataset.act === 'toggle') { await api(`/api/accounts/${id}`, { method: 'PATCH', body: { active: !a.active } }); renderAccounts(main); }
+      if (b.dataset.act === 'personal') {
+        if (!confirm(`Mark ${a.label} as personal?\n\nIt will be hidden from the sidebar, composer, queue, calendar and reports, and nothing will be posted to it. `
+          + 'It leaves its business, and any scheduled posts for it become hidden drafts. You can unhide it here at any time.')) return;
+        const r = await api(`/api/accounts/${id}`, { method: 'PATCH', body: { personal: true } });
+        toast(`${channelName(a)} is now personal${r.unscheduled ? `; ${r.unscheduled} scheduled post(s) moved to drafts` : ''}`);
+        // If that was the business's only channel, offer to tidy up the now-empty business.
+        const left = a.business_id && state.businesses.find((x) => x.id === a.business_id);
+        if (left && left.channel_ids.every((cid) => cid === id)
+          && confirm(`${left.name} has no channels left. Delete the business too?\n\nIts design kit (hashtags, footer, voice notes, asset library) will be deleted. Published history is kept.`)) {
+          await api(`/api/businesses/${left.id}`, { method: 'DELETE' });
+          if (state.filter.business === left.id) state.filter.business = null;
+        }
+        renderAccounts(main); loadCounts();
+      }
+      if (b.dataset.act === 'unhide') {
+        await api(`/api/accounts/${id}`, { method: 'PATCH', body: { personal: false } });
+        toast(`${channelName(a)} is visible again. Add it to a business to group it.`);
+        renderAccounts(main); loadCounts();
+      }
       if (b.dataset.act === 'remove') {
         if (!confirm(`Remove ${a.label}? Its scheduled posts and drafts are deleted; published history is kept.`)) return;
         await api(`/api/accounts/${id}`, { method: 'DELETE' }); renderAccounts(main); loadCounts();

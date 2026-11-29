@@ -43,8 +43,10 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
 
   const publicAccount = (a) => ({
     id: a.id, platform: a.platform, external_id: a.external_id, name: a.name, username: a.username,
-    avatar_url: a.avatar_url, active: !!a.active, label: engine.labelFor(a), business_id: a.business_id ?? null,
+    avatar_url: a.avatar_url, active: !!a.active, personal: !!a.personal, label: engine.labelFor(a), business_id: a.business_id ?? null,
   });
+  // Posts on personal channels are hidden from every list and count.
+  const NOT_PERSONAL = '(p.account_id IS NULL OR p.account_id NOT IN (SELECT id FROM accounts WHERE personal = 1))';
   const getAccount = (id) => db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
   const getPost = (id) => db.prepare(`SELECT p.*, m.reach, m.impressions, m.likes, m.comments, m.shares, m.saves, m.clicks, m.engagements
     FROM posts p LEFT JOIN metrics m ON m.post_id = p.id WHERE p.id = ?`).get(id);
@@ -63,7 +65,7 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
 
   // ---------- Status ----------
   app.get('/api/status', (_req, res) => {
-    const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) n FROM posts GROUP BY status').all().map((r) => [r.status, r.n]));
+    const counts = Object.fromEntries(db.prepare(`SELECT status, COUNT(*) n FROM posts p WHERE ${NOT_PERSONAL} GROUP BY status`).all().map((r) => [r.status, r.n]));
     res.json({ counts, metrics_last_run: getSetting('metrics_last_run'), now: nowIso() });
   });
   app.get('/api/log', (_req, res) => res.json(db.prepare('SELECT * FROM activity_log ORDER BY id DESC LIMIT 100').all()));
@@ -115,8 +117,15 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
     const a = getAccount(req.params.id);
     if (!a) throw bad('Account not found', 404);
     if ('active' in req.body) db.prepare('UPDATE accounts SET active = ? WHERE id = ?').run(req.body.active ? 1 : 0, a.id);
+    let unscheduled = 0;
+    if ('personal' in req.body) {
+      ({ unscheduled } = biz.setPersonal(a.id, !!req.body.personal));
+      log('info', req.body.personal
+        ? `Marked ${engine.labelFor(a)} as personal${unscheduled ? `; ${unscheduled} scheduled post(s) moved to drafts` : ''}`
+        : `${engine.labelFor(a)} is no longer personal`);
+    }
     if ('business_id' in req.body) biz.assignAccount(a.id, req.body.business_id ? Number(req.body.business_id) : null);
-    res.json(publicAccount(getAccount(a.id)));
+    res.json({ ...publicAccount(getAccount(a.id)), unscheduled });
   }));
 
   // ---------- Businesses & design kits ----------
@@ -193,7 +202,7 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
 
   // ---------- Posts ----------
   app.get('/api/posts', (req, res) => {
-    const where = [], args = [];
+    const where = [NOT_PERSONAL], args = [];
     if (req.query.status) {
       const list = String(req.query.status).split(',');
       where.push(`p.status IN (${list.map(() => '?').join(',')})`); args.push(...list);
@@ -206,7 +215,7 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
     const order = req.query.status === 'published' ? 'p.published_at DESC' : "COALESCE(p.scheduled_at, p.updated_at) ASC";
     const limit = Math.min(Number(req.query.limit) || 500, 5000);
     const rows = db.prepare(`SELECT p.*, m.reach, m.impressions, m.likes, m.comments, m.shares, m.saves, m.clicks, m.engagements
-      FROM posts p LEFT JOIN metrics m ON m.post_id = p.id ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+      FROM posts p LEFT JOIN metrics m ON m.post_id = p.id WHERE ${where.join(' AND ')}
       ORDER BY ${order} LIMIT ${limit}`).all(...args);
     res.json(rows.map(shapePost));
   });
@@ -254,6 +263,7 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
     for (const id of ids) {
       const a = getAccount(id);
       if (!a) throw bad(`Account ${id} not found`);
+      if (a.personal) throw bad(`${engine.labelFor(a)} is marked personal, so posts can't be scheduled there.`);
       const draft = { text, link, media: JSON.stringify(media) };
       const t = timing(b, id, []);
       if (t.status !== 'draft') {
@@ -284,6 +294,7 @@ export function createApp({ port = 3123, httpsPort = null } = {}) {
     const accountId = b.account_id ? Number(b.account_id) : p.account_id;
     const a = getAccount(accountId);
     if (!a) throw bad('Pick an account for this post.');
+    if (a.personal) throw bad(`${engine.labelFor(a)} is marked personal, so posts can't be scheduled there.`);
     const media = 'media' in b ? cleanMedia(b.media) : JSON.parse(p.media);
     const draft = { text: 'text' in b ? String(b.text) : p.text, link: 'link' in b ? (b.link || null) : p.link, media: JSON.stringify(media) };
     const t = b.mode ? timing(b, accountId, []) : { status: p.status === 'failed' ? 'failed' : p.status, scheduled_at: p.scheduled_at, in_queue: p.in_queue };

@@ -124,6 +124,10 @@ dialog::backdrop { background: var(--backdrop); }
 .chip { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 30px; padding: 4px 10px 4px 4px; cursor: pointer; background: var(--panel); font-size: 13px; user-select: none; }
 .chip.on { border-color: var(--accent); background: var(--accent-soft); }
 .chip.off { opacity: .5; }
+.list-filter { margin: -6px 0 16px; }
+.list-filter .chip { padding-right: 12px; }
+.list-filter .chip .muted { font-size: 12px; }
+.chip-all { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--bg); color: var(--muted); font-weight: 600; }
 .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 14px; text-align: center; color: var(--muted); cursor: pointer; }
 .drop.over { border-color: var(--accent); background: var(--accent-soft); }
 .media-list { display: flex; gap: 8px; flex-wrap: wrap; }

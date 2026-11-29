@@ -74,6 +74,7 @@ export function assignAccount(accountId, businessId) {
   const a = db.prepare('SELECT * FROM accounts WHERE id = ?').get(accountId);
   if (!a) throw new BusinessError('Channel not found', 404);
   if (businessId != null) {
+    if (a.personal) throw new BusinessError(`${a.name} is marked personal. Unhide it before adding it to a business.`);
     const b = getBusiness(businessId);
     if (!b) throw new BusinessError('Business not found', 404);
     const clash = db.prepare('SELECT * FROM accounts WHERE business_id = ? AND platform = ? AND id != ?').get(businessId, a.platform, a.id);
@@ -87,6 +88,29 @@ export function assignAccount(accountId, businessId) {
 }
 
 /**
+ * Mark a channel personal (hidden everywhere, never posted to) or bring it back.
+ * Hiding takes it out of its business and turns its scheduled posts into drafts, which stay
+ * hidden with the channel. Returns how many scheduled posts were unscheduled.
+ */
+export function setPersonal(accountId, personal) {
+  const a = db.prepare('SELECT * FROM accounts WHERE id = ?').get(accountId);
+  if (!a) throw new BusinessError('Channel not found', 404);
+  if (!personal) {
+    db.prepare('UPDATE accounts SET personal = 0 WHERE id = ?').run(a.id);
+    return { unscheduled: 0 };
+  }
+  db.exec('BEGIN');
+  try {
+    if (a.business_id != null) assignAccount(a.id, null);
+    db.prepare('UPDATE accounts SET personal = 1 WHERE id = ?').run(a.id);
+    const r = db.prepare("UPDATE posts SET status = 'draft', in_queue = 0, updated_at = ? WHERE account_id = ? AND status = 'scheduled'")
+      .run(new Date().toISOString(), a.id);
+    db.exec('COMMIT');
+    return { unscheduled: Number(r.changes) };
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+/**
  * After connecting Meta: a Facebook Page and the Instagram account linked to it usually belong
  * to the same business, so group any unassigned ones into a business named after the Page.
  */
@@ -96,8 +120,10 @@ export function groupDiscovered(accounts) {
   let created = 0;
   for (const row of accounts.filter((x) => x.platform === 'facebook')) {
     const fb = fresh(row.id);
+    if (fb.personal) continue; // reconnecting never pulls a personal channel back into a business
     const igRow = accounts.find((x) => x.platform === 'instagram' && x.page_id === fb.external_id);
-    const ig = igRow ? fresh(igRow.id) : null;
+    const igFresh = igRow ? fresh(igRow.id) : null;
+    const ig = igFresh && !igFresh.personal ? igFresh : null;
     if (fb.business_id && (!ig || ig.business_id)) continue;
     let bizId = fb.business_id || ig?.business_id;
     if (!bizId) { bizId = createBusiness(fb.name || 'My business').id; created++; }

@@ -114,6 +114,8 @@ function addColumn(table, column, ddl) {
 }
 addColumn('accounts', 'business_id', 'business_id INTEGER REFERENCES businesses(id) ON DELETE SET NULL');
 addColumn('posts', 'business_id', 'business_id INTEGER REFERENCES businesses(id) ON DELETE SET NULL');
+// Personal channels are hidden everywhere and never posted to.
+addColumn('accounts', 'personal', 'personal INTEGER NOT NULL DEFAULT 0');
 db.exec(`
 -- A business has at most one channel per network (one Facebook Page, one Instagram account).
 CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_business_platform ON accounts(business_id, platform) WHERE business_id IS NOT NULL;

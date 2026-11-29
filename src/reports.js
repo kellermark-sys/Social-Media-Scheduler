@@ -2,6 +2,8 @@ import { db } from './db.js';
 
 const FIELDS = ['reach', 'impressions', 'likes', 'comments', 'shares', 'saves', 'clicks', 'engagements'];
 const localDate = (d) => new Date(d).toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
+// Personal channels are left out of every report.
+const NOT_PERSONAL = '(p.account_id IS NULL OR p.account_id NOT IN (SELECT id FROM accounts WHERE personal = 1))';
 
 function range(q) {
   const to = q.to ? new Date(q.to) : new Date();
@@ -10,7 +12,7 @@ function range(q) {
 }
 
 function fetchPosts(q, from, to) {
-  const where = ["p.status = 'published'", 'p.published_at >= ?', 'p.published_at < ?'];
+  const where = ["p.status = 'published'", 'p.published_at >= ?', 'p.published_at < ?', NOT_PERSONAL];
   const args = [from.toISOString(), to.toISOString()];
   if (q.account) {
     const ids = String(q.account).split(',').filter(Boolean);
@@ -82,7 +84,7 @@ export function buildReport(q = {}) {
     accIds = db.prepare('SELECT id FROM accounts WHERE business_id = ?').all(q.business).map((r) => String(r.id));
   }
   const snaps = db.prepare(`SELECT s.account_id, s.date, s.followers, a.platform, a.name, a.username FROM follower_snapshots s
-    JOIN accounts a ON a.id = s.account_id WHERE s.date >= ? AND s.date <= ? ORDER BY s.date`)
+    JOIN accounts a ON a.id = s.account_id WHERE s.date >= ? AND s.date <= ? AND a.personal = 0 ORDER BY s.date`)
     .all(localDate(from), localDate(to))
     .filter((s) => (!accIds || accIds.includes(String(s.account_id))) && (!q.platform || s.platform === q.platform));
   const followers = Object.values(snaps.reduce((acc, s) => {
@@ -105,7 +107,7 @@ export function buildReport(q = {}) {
     heatmap,
     followers,
     top_posts: top,
-    channels: db.prepare("SELECT DISTINCT channel_label FROM posts WHERE status = 'published' AND channel_label IS NOT NULL ORDER BY 1").all().map((r) => r.channel_label),
+    channels: db.prepare(`SELECT DISTINCT channel_label FROM posts p WHERE status = 'published' AND channel_label IS NOT NULL AND ${NOT_PERSONAL} ORDER BY 1`).all().map((r) => r.channel_label),
   };
 }
 

@@ -44,7 +44,8 @@ async function publishOne(post) {
 
 export async function publishPost(postId) {
   const claimed = db.prepare(
-    "UPDATE posts SET status = 'publishing', attempts = attempts + 1, updated_at = ? WHERE id = ? AND status IN ('scheduled','failed','draft')",
+    `UPDATE posts SET status = 'publishing', attempts = attempts + 1, updated_at = ? WHERE id = ? AND status IN ('scheduled','failed','draft')
+      AND (account_id IS NULL OR account_id NOT IN (SELECT id FROM accounts WHERE personal = 1))`, // never post to a personal channel
   ).run(nowIso(), postId);
   if (!claimed.changes) return;
   const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(postId);
@@ -114,7 +115,7 @@ function testMetrics(post) {
 export async function refreshMetrics({ days } = {}) {
   const since = new Date(Date.now() - Number(days || getSetting('metrics_days') || 90) * 86400_000).toISOString();
   const posts = db.prepare(`SELECT p.*, a.platform AS a_platform FROM posts p JOIN accounts a ON a.id = p.account_id
-    WHERE p.status = 'published' AND p.external_id IS NOT NULL AND p.published_at >= ? AND a.active = 1`).all(since);
+    WHERE p.status = 'published' AND p.external_id IS NOT NULL AND p.published_at >= ? AND a.active = 1 AND a.personal = 0`).all(since);
   let ok = 0, failed = 0;
   for (const p of posts) {
     try {
@@ -138,7 +139,7 @@ export async function refreshMetrics({ days } = {}) {
 
 export async function snapshotFollowers() {
   const today = new Date().toLocaleDateString('en-CA');
-  for (const a of db.prepare('SELECT * FROM accounts WHERE active = 1').all()) {
+  for (const a of db.prepare('SELECT * FROM accounts WHERE active = 1 AND personal = 0').all()) {
     try {
       let n;
       if (a.platform === 'test') {
@@ -159,7 +160,7 @@ export async function snapshotFollowers() {
 export async function syncHistory({ days } = {}) {
   const since = new Date(Date.now() - Number(days || getSetting('metrics_days') || 90) * 86400_000).toISOString();
   let added = 0;
-  for (const a of db.prepare("SELECT * FROM accounts WHERE active = 1 AND platform IN ('facebook','instagram')").all()) {
+  for (const a of db.prepare("SELECT * FROM accounts WHERE active = 1 AND personal = 0 AND platform IN ('facebook','instagram')").all()) {
     try {
       for await (const p of meta.recentPosts(withToken(a), since)) {
         const exists = db.prepare('SELECT id FROM posts WHERE platform = ? AND external_id = ?').get(a.platform, p.id);
