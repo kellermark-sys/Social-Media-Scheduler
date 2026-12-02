@@ -2,6 +2,26 @@
 
 A Buffer-style scheduler that runs on your own computer. It publishes to **Facebook Pages** and **Instagram** (Business/Creator) accounts and includes reporting. There is no limit on posts or channels, and everything is stored locally in `data/`.
 
+## Set it up on your own computer
+
+Everyone runs their own copy. Your posts, channels and keys stay on your computer and are never shared with whoever gave you the code. The app is made for Windows. It should also run on a Mac, but that hasn't been tested.
+
+1. Install **Node.js 24** (the LTS version) from <https://nodejs.org>, and **Git** from <https://git-scm.com>. Accept the defaults.
+2. Get the code. In PowerShell:
+
+   ```powershell
+   git clone https://github.com/kellermark-sys/Social-Media-Scheduler.git
+   cd Social-Media-Scheduler
+   npm install
+   ```
+
+3. Start it by double-clicking **`start.bat`**, or by running `npm start`. Then open <http://localhost:3123>.
+4. Connect your Facebook Pages and Instagram accounts. Follow **Connect your accounts** below to create your **own** Meta app. Don't borrow someone else's App ID and Secret.
+
+To get updates later, stop the app (Ctrl+C), then run `git pull` and `npm install`, and start it again. Updates never touch your posts or accounts.
+
+The `CLAUDE.md` file holds instructions for Claude Code, including a newsletter workflow written for the original owner's businesses. If you use Claude Code with this app, replace that section with your own, or delete it.
+
 ## Run it
 
 Double-click **`start.bat`**, or run:
